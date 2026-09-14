@@ -5,6 +5,7 @@
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
 
 # VS Code
 .vscode/
@@ -15,3 +16,7 @@ dados/restritos/*
 
 # Arquivos de ambiente/credenciais
 .env
+.env.*
+
+# Arquivos temporários
+*.log

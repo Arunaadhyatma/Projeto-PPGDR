@@ -62,8 +62,6 @@ def extrair_atuacao_profissional(html: str) -> list[dict]:
         if "subtit-1" in classes:
             secao_atual = texto_esquerda
 
-            print("SUBSEÇÃO:", repr(secao_atual))
-
             if secao_atual != "Vínculo institucional":
                 registro_atual = None
 
@@ -80,15 +78,6 @@ def extrair_atuacao_profissional(html: str) -> list[dict]:
         if secao_atual != "Vínculo institucional":
             i += 2
             continue
-
-        print(
-            "TESTANDO:",
-            repr(texto_esquerda),
-            "| seção:",
-            repr(secao_atual),
-            "| período:",
-            _parece_periodo(texto_esquerda)
-        )
 
         if _parece_periodo(texto_esquerda):
             registro_atual = {
