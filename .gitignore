@@ -1,0 +1,17 @@
+# Ambiente virtual
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# VS Code
+.vscode/
+
+# Dados restritos da pesquisa
+dados/restritos/*
+!dados/restritos/.gitkeep
+
+# Arquivos de ambiente/credenciais
+.env
