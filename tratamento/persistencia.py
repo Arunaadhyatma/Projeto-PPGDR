@@ -1,0 +1,99 @@
+import csv
+import re
+from pathlib import Path
+
+PASTA_ANALISE = Path("dados/analise")
+
+ARQUIVO_FORMACAO = PASTA_ANALISE / "formacao.csv"
+
+ARQUIVO_ATUACAO = PASTA_ANALISE / "atuacao_profissional.csv"
+
+CAMPOS_FORMACAO = [
+    "id_pesquisa",
+    "periodo_original",
+    "ano_inicio",
+    "ano_fim",
+    "tipo_formacao",
+    "situacao",
+    "curso",
+    "instituicao",
+    "sigla_instituicao",
+    "pais",
+]
+
+CAMPOS_ATUACAO = [
+    "id_pesquisa",
+    "periodo_original",
+    "ano_inicio",
+    "ano_fim",
+    "instituicao",
+    "sigla_instituicao",
+    "pais",
+    "vinculo",
+    "enquadramento_funcional",
+    "regime",
+]
+
+def validar_id_pesquisa(id_pesquisa: str) -> None:
+    """
+    Garante que o identificador siga o padrão EGR_0001.
+    """
+
+    if not re.fullmatch(r"EGR_\d{4}", id_pesquisa):
+        raise ValueError(
+            "ID inválido. Use o formato EGR_0001."
+        )
+
+def _ler_csv(caminho: Path) -> list[dict]:
+    if not caminho.exists():
+        return []
+
+    with caminho.open("r", encoding = "utf-8-sig", newline = "") as arquivo:
+        return list(csv.DictReader(arquivo))
+
+def _salvar_csv(caminho: Path, campos: list[str], registros: list[dict]) -> None:
+    caminho.parent.mkdir(parents = True, exist_ok = True)
+
+    with caminho.open("w", encoding = "utf-8-sig", newline = "") as arquivo:
+        escritor = csv.DictWriter(arquivo, fieldnames = campos)
+
+        escritor.writeheader()
+        escritor.writerows(registros)
+
+def _substituir_registros(caminho: Path, campos: list[str], id_pesquisa: str, novos_registros: list[dict]) -> None:
+    """
+    Remove registros antigos do mesmo egresso e grava a coleta atual.
+
+    Isso evita duplicação caso o currículo seja coletado novamente.
+    """
+
+    registros_existentes = _ler_csv(caminho)
+
+    registros_existentes = [
+        registro
+        for registro in registros_existentes
+        if registro.get("id_pesquisa")
+        != id_pesquisa
+    ]
+
+    preparados = []
+
+    for registro in novos_registros:
+        novo = {"id_pesquisa": id_pesquisa}
+        novo.update(registro)
+
+        preparados.append(novo)
+
+    todos = (registros_existentes + preparados)
+
+    _salvar_csv(caminho, campos, todos)
+
+def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
+    """
+    Persiste somente os dados pseudonimizados.
+    """
+
+    validar_id_pesquisa(id_pesquisa)
+
+    _substituir_registros(ARQUIVO_FORMACAO, CAMPOS_FORMACAO, id_pesquisa, resultado["formacao"])
+    _substituir_registros(ARQUIVO_ATUACAO, CAMPOS_ATUACAO, id_pesquisa, resultado["atuacao_profissional"])
