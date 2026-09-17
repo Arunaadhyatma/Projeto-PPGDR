@@ -1,13 +1,19 @@
 import re
 
-from playwright.sync_api import sync_playwright
+import warnings
+
+from bs4 import BeautifulSoup
+
+from coleta.cdp_lattes import listar_abas_curriculos, ler_html_aba
 
 from parsers.formacao import extrair_formacao
 from parsers.atuacao_profissional import extrair_atuacao_profissional
+from parsers.atividades_profissionais import extrair_atividades_profissionais
 
 from tratamento.normalizacao import (
     normalizar_formacao,
-    normalizar_atuacao_profissional
+    normalizar_atuacao_profissional,
+    normalizar_atividade_profissional
 )
 
 
@@ -29,26 +35,33 @@ def pagina_e_curriculo(pagina) -> bool:
     except Exception:
         return False
 
-
 def processar_pagina_curriculo(pagina) -> dict:
     """
     Recebe uma página do navegador que já contém
-    um Currículo Lattes e retorna apenas os dados
+    um Currículo Lattes e retorna os dados
     normalizados de interesse da pesquisa.
     """
 
-    html = pagina.content()
+    return processar_html_curriculo(
+        pagina.content(), pagina.locator("body").inner_text()
+    )
 
+
+def processar_html_curriculo(html: str, texto: str) -> dict:
+    """Processa uma única fotografia do currículo já carregado."""
     formacoes_brutas = extrair_formacao(html)
-
     atuacoes_brutas = extrair_atuacao_profissional(html)
+    atividades_brutas = extrair_atividades_profissionais(html)
 
     formacoes = [normalizar_formacao(registro) for registro in formacoes_brutas]
 
     atuacoes = [normalizar_atuacao_profissional(registro) for registro in atuacoes_brutas]
 
-    return {"formacao": formacoes, "atuacao_profissional": atuacoes}
+    atividades = [normalizar_atividade_profissional(registro) for registro in atividades_brutas]
 
+    ultima_atualizacao = extrair_ultima_atualizacao_texto(texto)
+
+    return {"formacao": formacoes, "atuacao_profissional": atuacoes, "atividades_profissionais": atividades, "ultima_atualizacao_lattes": ultima_atualizacao}
 
 def obter_paginas_abertas(navegador) -> list:
     """
@@ -62,7 +75,6 @@ def obter_paginas_abertas(navegador) -> list:
         paginas.extend(contexto.pages)
 
     return paginas
-
 
 def localizar_pagina_curriculo(paginas):
     """
@@ -81,67 +93,53 @@ def localizar_pagina_curriculo(paginas):
         "nas abas abertas do navegador."
     )
 
-
 def coletar_curriculo_aberto() -> dict:
-    """
-    Coleta apenas um Currículo Lattes aberto.
-
-    Esta função mantém o comportamento que já
-    utilizávamos anteriormente.
-    """
-
-    with sync_playwright() as p:
-        navegador = p.chromium.connect_over_cdp("http://localhost:9222", timeout=5000)
-
-        paginas = obter_paginas_abertas(navegador)
-
-        if not paginas:
-            raise RuntimeError("Nenhuma página aberta encontrada.")
-
-        pagina_lattes = localizar_pagina_curriculo(paginas)
-
-        return processar_pagina_curriculo(pagina_lattes)
+    """Mantém o formato do retorno da coleta individual."""
+    resultado = coletar_curriculos_abertos()[-1].copy()
+    resultado.pop("id_lattes")
+    return resultado
 
 
 def coletar_curriculos_abertos() -> list[dict]:
+    """Lê apenas as abas Lattes existentes, com conexão isolada por aba.
+
+    Não navega, não resolve CAPTCHA e não fecha abas. Uma falha em uma
+    aba é informada e não impede a leitura das demais.
     """
-    Localiza e processa todos os Currículos Lattes carregados nas abas abertas do Brave.
-
-    Outros sites são ignorados automaticamente.
-    """
-
-    with sync_playwright() as p:
-        navegador = p.chromium.connect_over_cdp("http://localhost:9222", timeout=5000)
-
-        paginas = obter_paginas_abertas(navegador)
-
-        if not paginas:
-            raise RuntimeError("Nenhuma página aberta encontrada.")
-
-        curriculos = []
-
-        ids_processados = set()
-
-        for pagina in paginas:
-
-            if not pagina_e_curriculo(pagina):
+    curriculos = []
+    ids_processados = set()
+    for numero, aba in enumerate(listar_abas_curriculos(), start=1):
+        try:
+            html = ler_html_aba(aba)
+            soup = BeautifulSoup(html, "html.parser")
+            if not soup.select('a[name="FormacaoAcademicaTitulacao"], a[name="AtuacaoProfissional"]'):
+                warnings.warn(
+                    f"Aba Lattes {numero}: currículo ainda não carregado. "
+                    "Confira o CAPTCHA manualmente no Brave.", stacklevel=2
+                )
                 continue
-
-            id_lattes = extrair_id_lattes_pagina(pagina)
-
+            texto = soup.get_text(" ", strip=True)
+            id_lattes = extrair_id_lattes_html(html, texto)
             if id_lattes in ids_processados:
                 continue
-
+            resultado = processar_html_curriculo(html, texto)
+            curriculos.append({"id_lattes": id_lattes, **resultado})
             ids_processados.add(id_lattes)
+        except Exception as erro:
+            # URLs, tokens de CAPTCHA e identificadores não vão para o terminal.
+            warnings.warn(
+                f"Aba Lattes {numero}: leitura falhou ({type(erro).__name__}). "
+                "Confira a aba no Brave e repita a coleta; as demais serão processadas.",
+                stacklevel=2,
+            )
 
-            resultado = processar_pagina_curriculo(pagina)
+    if not curriculos:
+        raise RuntimeError(
+            "Nenhum Currículo Lattes carregado pôde ser lido. "
+            "Confira as abas e resolva o CAPTCHA manualmente no Brave."
+        )
+    return curriculos
 
-            curriculos.append({"id_lattes": id_lattes, "formacao": resultado["formacao"], "atuacao_profissional": resultado["atuacao_profissional"]})
-
-        if not curriculos:
-            raise RuntimeError("Nenhum Currículo Lattes carregado foi encontrado.")
-
-        return curriculos
 
 def extrair_id_lattes_pagina(pagina) -> str:
     """
@@ -150,8 +148,10 @@ def extrair_id_lattes_pagina(pagina) -> str:
     Esse identificador é utilizado apenas na camada restrita da pesquisa.
     """
 
-    texto_pagina = pagina.locator("body").inner_text()
+    return extrair_id_lattes_html(pagina.content(), pagina.locator("body").inner_text())
 
+
+def extrair_id_lattes_html(html: str, texto_pagina: str) -> str:
     match = re.search(
         r"ID\s+Lattes\s*:\s*(\d{16})",
         texto_pagina, flags = re.IGNORECASE
@@ -159,8 +159,6 @@ def extrair_id_lattes_pagina(pagina) -> str:
 
     if match:
         return match.group(1)
-
-    html = pagina.content()
 
     match = re.search(
         r"lattes\.cnpq\.br/(\d{16})",
@@ -171,3 +169,24 @@ def extrair_id_lattes_pagina(pagina) -> str:
         return match.group(1)
 
     raise RuntimeError("Não foi possível identificar o ID Lattes do currículo aberto.")
+
+def extrair_ultima_atualizacao_pagina(pagina) -> str | None:
+    """
+    Extrai a data da última atualização informada
+    no Currículo Lattes.
+    """
+
+    return extrair_ultima_atualizacao_texto(pagina.locator("body").inner_text())
+
+
+def extrair_ultima_atualizacao_texto(texto_pagina: str) -> str | None:
+    match = re.search(
+        r"Última\s+atualização\s+do\s+currículo\s+em\s+"
+        r"(\d{2}/\d{2}/\d{4})",
+        texto_pagina, flags=re.IGNORECASE
+    )
+
+    if match:
+        return match.group(1)
+
+    return None

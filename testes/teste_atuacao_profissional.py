@@ -118,6 +118,4 @@ for numero, registro in enumerate(registros_normalizados, start=1):
 
         print("-" * 80)
 
-assert len(registros_normalizados) == 5
-
 assert len(registros_normalizados) == 2

@@ -53,7 +53,9 @@ def preparar_curriculos(curriculos: list[dict]) -> list[dict]:
             "id_lattes": id_lattes,
             "novo_cadastro": novo_cadastro,
             "formacao": curriculo["formacao"],
-            "atuacao_profissional": curriculo["atuacao_profissional"]
+            "atuacao_profissional": curriculo["atuacao_profissional"],
+            "atividades_profissionais": curriculo["atividades_profissionais"],
+            "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         })
 
     return preparados
@@ -77,6 +79,8 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
         print(f"Situação: {situacao}")
         print(f"Formações encontradas: {len(curriculo['formacao'])}")
         print(f"Vínculos profissionais encontrados: {len(curriculo['atuacao_profissional'])}")
+        print(f"Atividades profissionais encontradas: {len(curriculo['atividades_profissionais'])}")
+        print(f"Última atualização do Lattes: {curriculo['ultima_atualizacao_lattes']}")
 
 
 def salvar_curriculos(curriculos: list[dict]) -> None:
@@ -94,7 +98,9 @@ def salvar_curriculos(curriculos: list[dict]) -> None:
 
         resultado_analitico = {
             "formacao": curriculo["formacao"],
-            "atuacao_profissional": curriculo["atuacao_profissional"]
+            "atuacao_profissional": curriculo["atuacao_profissional"],
+            "atividades_profissionais": curriculo["atividades_profissionais"],
+            "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         }
 
         salvar_coleta(id_pesquisa, resultado_analitico)

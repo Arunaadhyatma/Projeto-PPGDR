@@ -232,3 +232,76 @@ def normalizar_atuacao_profissional(registro: dict) -> dict:
         "enquadramento_funcional": vinculo["enquadramento_funcional"],
         "regime": vinculo["regime"]
     }
+
+def normalizar_periodo_atividade(periodo_original: str) -> dict:
+    """
+    Extrai mês e ano de início/fim de uma atividade.
+    """
+
+    padrao = (
+        r"^(?:(\d{2})/)?(\d{4})\s*-\s*"
+        r"(?:Atual|(?:(\d{2})/)?(\d{4}))$"
+    )
+
+    match = re.match(
+        padrao,
+        periodo_original.strip(),
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return {
+            "mes_inicio": None,
+            "ano_inicio": None,
+            "mes_fim": None,
+            "ano_fim": None
+        }
+
+    return {
+        "mes_inicio": int(match.group(1)) if match.group(1) else None,
+        "ano_inicio": int(match.group(2)),
+        "mes_fim": int(match.group(3)) if match.group(3) else None,
+        "ano_fim": int(match.group(4)) if match.group(4) else None
+    }
+
+def normalizar_atividade_profissional(registro: dict) -> dict:
+    """
+    Converte uma atividade bruta em dados estruturados para análise.
+    """
+
+    periodo = normalizar_periodo_atividade(
+        registro["periodo_original"]
+    )
+
+    instituicao = extrair_instituicao(
+        registro["instituicao_original"]
+    )
+
+    texto = registro["texto_atividade"]
+
+    partes = [
+        parte.strip()
+        for parte in texto.split(",", 1)
+    ]
+
+    tipo_atividade = partes[0] if partes else None
+
+    contexto_atividade = (
+        partes[1].strip().rstrip(".")
+        if len(partes) > 1
+        else None
+    )
+
+    return {
+        "periodo_original": registro["periodo_original"],
+        "mes_inicio": periodo["mes_inicio"],
+        "ano_inicio": periodo["ano_inicio"],
+        "mes_fim": periodo["mes_fim"],
+        "ano_fim": periodo["ano_fim"],
+        "instituicao": instituicao["instituicao"],
+        "sigla_instituicao": instituicao["sigla_instituicao"],
+        "pais": instituicao["pais"],
+        "tipo_atividade": tipo_atividade,
+        "contexto_atividade": contexto_atividade,
+        "cargo_funcao": registro["cargo_funcao"]
+    }

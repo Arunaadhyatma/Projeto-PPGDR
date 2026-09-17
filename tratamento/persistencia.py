@@ -8,6 +8,16 @@ ARQUIVO_FORMACAO = PASTA_ANALISE / "formacao.csv"
 
 ARQUIVO_ATUACAO = PASTA_ANALISE / "atuacao_profissional.csv"
 
+ARQUIVO_METADADOS = PASTA_ANALISE / "metadados_curriculos.csv"
+
+ARQUIVO_ATIVIDADES = PASTA_ANALISE / "atividades_profissionais.csv"
+
+CAMPOS_ATIVIDADES = [
+    "id_pesquisa", "periodo_original", "mes_inicio", "ano_inicio", "mes_fim",
+    "ano_fim", "instituicao", "sigla_instituicao", "pais", "tipo_atividade",
+    "contexto_atividade", "cargo_funcao",
+]
+
 CAMPOS_FORMACAO = [
     "id_pesquisa",
     "periodo_original",
@@ -32,6 +42,11 @@ CAMPOS_ATUACAO = [
     "vinculo",
     "enquadramento_funcional",
     "regime",
+]
+
+CAMPOS_METADADOS = [
+    "id_pesquisa",
+    "ultima_atualizacao_lattes"
 ]
 
 def validar_id_pesquisa(id_pesquisa: str) -> None:
@@ -88,6 +103,15 @@ def _substituir_registros(caminho: Path, campos: list[str], id_pesquisa: str, no
 
     _salvar_csv(caminho, campos, todos)
 
+def salvar_metadados(id_pesquisa: str, ultima_atualizacao_lattes: str | None) -> None:
+    """
+    Salva os metadados gerais do currículo, mantendo apenas um registro por egresso.
+    """
+
+    registro = {"ultima_atualizacao_lattes": ultima_atualizacao_lattes or ""}
+
+    _substituir_registros(ARQUIVO_METADADOS, CAMPOS_METADADOS, id_pesquisa, [registro])
+
 def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
     """
     Persiste somente os dados pseudonimizados.
@@ -97,3 +121,6 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
 
     _substituir_registros(ARQUIVO_FORMACAO, CAMPOS_FORMACAO, id_pesquisa, resultado["formacao"])
     _substituir_registros(ARQUIVO_ATUACAO, CAMPOS_ATUACAO, id_pesquisa, resultado["atuacao_profissional"])
+    if "atividades_profissionais" in resultado:
+        _substituir_registros(ARQUIVO_ATIVIDADES, CAMPOS_ATIVIDADES, id_pesquisa, resultado["atividades_profissionais"])
+    salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"))
