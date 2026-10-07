@@ -12,6 +12,8 @@ ARQUIVO_METADADOS = PASTA_ANALISE / "metadados_curriculos.csv"
 
 ARQUIVO_ATIVIDADES = PASTA_ANALISE / "atividades_profissionais.csv"
 
+ARQUIVO_PRODUCOES = PASTA_ANALISE / "producoes_academicas.csv"
+
 CAMPOS_ATIVIDADES = [
     "id_pesquisa", "periodo_original", "mes_inicio", "ano_inicio", "mes_fim",
     "ano_fim", "instituicao", "sigla_instituicao", "pais", "tipo_atividade",
@@ -42,6 +44,14 @@ CAMPOS_ATUACAO = [
     "vinculo",
     "enquadramento_funcional",
     "regime",
+]
+
+CAMPOS_PRODUCOES = [
+    "id_pesquisa",
+    "tipo_producao",
+    "ano",
+    "doi",
+    "texto_original"
 ]
 
 CAMPOS_METADADOS = [
@@ -123,4 +133,6 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
     _substituir_registros(ARQUIVO_ATUACAO, CAMPOS_ATUACAO, id_pesquisa, resultado["atuacao_profissional"])
     if "atividades_profissionais" in resultado:
         _substituir_registros(ARQUIVO_ATIVIDADES, CAMPOS_ATIVIDADES, id_pesquisa, resultado["atividades_profissionais"])
+    if "producoes_academicas" in resultado:
+        _substituir_registros(ARQUIVO_PRODUCOES, CAMPOS_PRODUCOES, id_pesquisa, resultado["producoes_academicas"])
     salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"))

@@ -9,6 +9,7 @@ from coleta.cdp_lattes import listar_abas_curriculos, ler_html_aba
 from parsers.formacao import extrair_formacao
 from parsers.atuacao_profissional import extrair_atuacao_profissional
 from parsers.atividades_profissionais import extrair_atividades_profissionais
+from parsers.producoes_academicas import extrair_producoes_academicas
 
 from tratamento.normalizacao import (
     normalizar_formacao,
@@ -59,9 +60,11 @@ def processar_html_curriculo(html: str, texto: str) -> dict:
 
     atividades = [normalizar_atividade_profissional(registro) for registro in atividades_brutas]
 
+    producoes = extrair_producoes_academicas(html)
+
     ultima_atualizacao = extrair_ultima_atualizacao_texto(texto)
 
-    return {"formacao": formacoes, "atuacao_profissional": atuacoes, "atividades_profissionais": atividades, "ultima_atualizacao_lattes": ultima_atualizacao}
+    return {"formacao": formacoes, "atuacao_profissional": atuacoes, "atividades_profissionais": atividades, "producoes_academicas": producoes, "ultima_atualizacao_lattes": ultima_atualizacao}
 
 def obter_paginas_abertas(navegador) -> list:
     """
