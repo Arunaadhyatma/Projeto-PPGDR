@@ -60,6 +60,7 @@ class TesteColetaCDP(unittest.TestCase):
                     "ARQUIVO_ATUACAO",
                     "ARQUIVO_ATIVIDADES",
                     "ARQUIVO_PRODUCOES",
+                    "ARQUIVO_ORIENTACOES",
                     "ARQUIVO_METADADOS"
                 ]
             }
@@ -88,6 +89,17 @@ class TesteColetaCDP(unittest.TestCase):
                         }
                     ],
 
+                    "orientacoes": [
+                        {
+                            "situacao": "Em andamento",
+                            "tipo_orientacao": "Tese de doutorado",
+                            "ano": 2026,
+                            "curso": "Desenvolvimento Regional",
+                            "instituicao": "Universidade Exemplo",
+                            "papel": "Orientador"
+                        }
+                    ],
+
                     "ultima_atualizacao_lattes":
                         "17/09/2026"
                 }
@@ -110,8 +122,17 @@ class TesteColetaCDP(unittest.TestCase):
                     arquivos["ARQUIVO_PRODUCOES"]
                 )
 
+                orientacoes = persistencia._ler_csv(
+                    arquivos["ARQUIVO_ORIENTACOES"]
+                )
+
                 self.assertEqual(
                     len(atividades),
+                    1
+                )
+
+                self.assertEqual(
+                    len(orientacoes),
                     1
                 )
 
@@ -121,13 +142,28 @@ class TesteColetaCDP(unittest.TestCase):
                 )
 
                 self.assertEqual(
+                    orientacoes[0]["id_pesquisa"],
+                    "EGR_0001"
+                )
+
+                self.assertEqual(
                     atividades[0]["tipo_atividade"],
                     "Ensino"
+                )
+
+                self.assertEqual(
+                    orientacoes[0]["tipo_orientacao"],
+                    "Tese de doutorado"
                 )
 
                 self.assertNotIn(
                     "id_lattes",
                     atividades[0]
+                )
+
+                self.assertNotIn(
+                    "id_lattes",
+                    orientacoes[0]
                 )
 
                 self.assertEqual(
@@ -448,6 +484,17 @@ class TesteColetaCDP(unittest.TestCase):
                 }
             ],
 
+            "orientacoes": [
+                {
+                    "situacao": "Concluída",
+                    "tipo_orientacao": "Dissertação de mestrado",
+                    "ano": 2025,
+                    "curso": "Desenvolvimento Regional",
+                    "instituicao": "Universidade Exemplo",
+                    "papel": "Orientador"
+                }
+            ],
+
             "ultima_atualizacao_lattes":
                 "17/09/2026"
         }
@@ -521,6 +568,20 @@ class TesteColetaCDP(unittest.TestCase):
 
                     "texto_original":
                         "Artigo acadêmico de teste."
+                }
+            ]
+        )
+
+        self.assertEqual(
+            dados["orientacoes"],
+            [
+                {
+                    "situacao": "Concluída",
+                    "tipo_orientacao": "Dissertação de mestrado",
+                    "ano": 2025,
+                    "curso": "Desenvolvimento Regional",
+                    "instituicao": "Universidade Exemplo",
+                    "papel": "Orientador"
                 }
             ]
         )

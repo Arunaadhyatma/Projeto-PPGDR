@@ -17,6 +17,8 @@ ARQUIVO_PRODUCOES = PASTA_ANALISE / "producoes_academicas.csv"
 
 ARQUIVO_CITACOES = PASTA_ANALISE / "citacoes.csv"
 
+ARQUIVO_ORIENTACOES = PASTA_ANALISE / "orientacoes.csv"
+
 CAMPOS_ATIVIDADES = [
     "id_pesquisa", "periodo_original", "mes_inicio", "ano_inicio", "mes_fim",
     "ano_fim", "instituicao", "sigla_instituicao", "pais", "tipo_atividade",
@@ -69,6 +71,16 @@ CAMPOS_CITACOES = [
     "total_citacoes",
     "data_referencia_fonte",
     "data_coleta"
+]
+
+CAMPOS_ORIENTACOES = [
+    "id_pesquisa",
+    "situacao",
+    "tipo_orientacao",
+    "ano",
+    "curso",
+    "instituicao",
+    "papel"
 ]
 
 def validar_id_pesquisa(id_pesquisa: str) -> None:
@@ -150,6 +162,8 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
     salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"))
     if "citacoes" in resultado:
         _adicionar_registros_historicos(ARQUIVO_CITACOES, CAMPOS_CITACOES, id_pesquisa, resultado["citacoes"])
+    if "orientacoes" in resultado:
+        _substituir_registros(ARQUIVO_ORIENTACOES, CAMPOS_ORIENTACOES, id_pesquisa, resultado["orientacoes"])
 
 def _adicionar_registros_historicos(caminho: Path, campos: list[str], id_pesquisa: str, novos: list[dict]) -> None:
     """
