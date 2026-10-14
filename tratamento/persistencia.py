@@ -1,6 +1,7 @@
 import csv
 import re
 from pathlib import Path
+from datetime import date
 
 PASTA_ANALISE = Path("dados/analise")
 
@@ -13,6 +14,8 @@ ARQUIVO_METADADOS = PASTA_ANALISE / "metadados_curriculos.csv"
 ARQUIVO_ATIVIDADES = PASTA_ANALISE / "atividades_profissionais.csv"
 
 ARQUIVO_PRODUCOES = PASTA_ANALISE / "producoes_academicas.csv"
+
+ARQUIVO_CITACOES = PASTA_ANALISE / "citacoes.csv"
 
 CAMPOS_ATIVIDADES = [
     "id_pesquisa", "periodo_original", "mes_inicio", "ano_inicio", "mes_fim",
@@ -57,6 +60,15 @@ CAMPOS_PRODUCOES = [
 CAMPOS_METADADOS = [
     "id_pesquisa",
     "ultima_atualizacao_lattes"
+]
+
+CAMPOS_CITACOES = [
+    "id_pesquisa",
+    "fonte",
+    "total_trabalhos",
+    "total_citacoes",
+    "data_referencia_fonte",
+    "data_coleta"
 ]
 
 def validar_id_pesquisa(id_pesquisa: str) -> None:
@@ -136,3 +148,38 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
     if "producoes_academicas" in resultado:
         _substituir_registros(ARQUIVO_PRODUCOES, CAMPOS_PRODUCOES, id_pesquisa, resultado["producoes_academicas"])
     salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"))
+    if "citacoes" in resultado:
+        _adicionar_registros_historicos(ARQUIVO_CITACOES, CAMPOS_CITACOES, id_pesquisa, resultado["citacoes"])
+
+def _adicionar_registros_historicos(caminho: Path, campos: list[str], id_pesquisa: str, novos: list[dict]) -> None:
+    """
+    Adiciona novos registros históricos sem apagar
+    observações anteriores e sem duplicar snapshots iguais.
+    """
+
+    existentes = _ler_csv(caminho)
+
+    for registro in novos:
+        novo = {
+            "id_pesquisa": id_pesquisa,
+            **registro,
+            "data_coleta": date.today().isoformat()
+        }
+
+        duplicado = any(
+            str(existente.get("id_pesquisa", "")) == str(novo["id_pesquisa"])
+            and str(existente.get("fonte", "")) == str(novo["fonte"])
+            and str(existente.get("total_trabalhos", "")) == str(novo["total_trabalhos"] or "")
+            and str(existente.get("total_citacoes", "")) == str(novo["total_citacoes"] or "")
+            and str(existente.get("data_referencia_fonte", "")) == str(novo["data_referencia_fonte"] or "")
+            for existente in existentes
+        )
+
+        if not duplicado:
+            existentes.append(novo)
+
+    _salvar_csv(
+        caminho,
+        campos,
+        existentes
+    )

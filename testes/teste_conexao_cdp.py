@@ -439,6 +439,15 @@ class TesteColetaCDP(unittest.TestCase):
                 }
             ],
 
+            "citacoes": [
+                {
+                    "fonte": "Google Scholar",
+                    "total_trabalhos": 10,
+                    "total_citacoes": 25,
+                    "data_referencia_fonte": "01/09/2026"
+                }
+            ],
+
             "ultima_atualizacao_lattes":
                 "17/09/2026"
         }

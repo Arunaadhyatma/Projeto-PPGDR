@@ -56,6 +56,7 @@ def preparar_curriculos(curriculos: list[dict]) -> list[dict]:
             "atuacao_profissional": curriculo["atuacao_profissional"],
             "atividades_profissionais": curriculo["atividades_profissionais"],
             "producoes_academicas": curriculo["producoes_academicas"],
+            "citacoes": curriculo["citacoes"],
             "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         })
 
@@ -82,6 +83,7 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
         print(f"Vínculos profissionais encontrados: {len(curriculo['atuacao_profissional'])}")
         print(f"Atividades profissionais encontradas: {len(curriculo['atividades_profissionais'])}")
         print(f"Produções acadêmicas encontradas: {len(curriculo['producoes_academicas'])}")
+        print(f"Fontes de citações encontradas: {len(curriculo['citacoes'])}")
         print(f"Última atualização do Lattes: {curriculo['ultima_atualizacao_lattes']}")
 
 
@@ -103,6 +105,7 @@ def salvar_curriculos(curriculos: list[dict]) -> None:
             "atuacao_profissional": curriculo["atuacao_profissional"],
             "atividades_profissionais": curriculo["atividades_profissionais"],
             "producoes_academicas": curriculo["producoes_academicas"],
+            "citacoes": curriculo["citacoes"],
             "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         }
 
