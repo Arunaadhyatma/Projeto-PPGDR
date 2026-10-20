@@ -28,6 +28,7 @@ class TestFluxoPremiosTitulos(unittest.TestCase):
             "citacoes": [],
             "orientacoes": [],
             "premios_titulos": premios,
+            "resumo_curriculo": None,
             "ultima_atualizacao_lattes": None,
         }
 

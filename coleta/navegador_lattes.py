@@ -13,6 +13,7 @@ from parsers.producoes_academicas import extrair_producoes_academicas
 from parsers.citacoes import extrair_citacoes
 from parsers.orientacoes import extrair_orientacoes
 from parsers.premios_titulos import extrair_premios_titulos
+from parsers.resumo import extrair_resumo
 
 from tratamento.normalizacao import (
     normalizar_formacao,
@@ -71,6 +72,8 @@ def processar_html_curriculo(html: str, texto: str) -> dict:
 
     premios_titulos = extrair_premios_titulos(html)
 
+    resumo_curriculo = extrair_resumo(html)
+
     ultima_atualizacao = extrair_ultima_atualizacao_texto(texto)
 
     return {
@@ -81,6 +84,7 @@ def processar_html_curriculo(html: str, texto: str) -> dict:
         "citacoes": citacoes,
         "orientacoes": orientacoes,
         "premios_titulos": premios_titulos,
+        "resumo_curriculo": resumo_curriculo,
         "ultima_atualizacao_lattes": ultima_atualizacao}
 
 def obter_paginas_abertas(navegador) -> list:

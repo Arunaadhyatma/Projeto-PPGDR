@@ -503,6 +503,8 @@ class TesteColetaCDP(unittest.TestCase):
                 }
             ],
 
+            "resumo_curriculo": None,
+
             "ultima_atualizacao_lattes":
                 "17/09/2026"
         }

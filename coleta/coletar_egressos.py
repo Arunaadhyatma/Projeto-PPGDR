@@ -59,6 +59,7 @@ def preparar_curriculos(curriculos: list[dict]) -> list[dict]:
             "citacoes": curriculo["citacoes"],
             "orientacoes": curriculo["orientacoes"],
             "premios_titulos": curriculo["premios_titulos"],
+            "resumo_curriculo": curriculo["resumo_curriculo"],
             "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         })
 
@@ -73,8 +74,9 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
     print("=" * 70)
 
     for numero, curriculo in enumerate(curriculos,start=1):
-
+        resumo = curriculo["resumo_curriculo"]       
         situacao = ("NOVO" if curriculo["novo_cadastro"] else "JÁ CADASTRADO")
+        situacao_resumo = "Sim" if resumo else "Não"
 
         print()
         print(f"Currículo {numero}")
@@ -88,6 +90,7 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
         print(f"Fontes de citações encontradas: {len(curriculo['citacoes'])}")
         print(f"Orientações encontradas: {len(curriculo['orientacoes'])}")
         print(f"Prêmios e títulos encontrados: {len(curriculo['premios_titulos'])}")
+        print(f"Resumo do currículo encontrado: {situacao_resumo}")
         print(f"Última atualização do Lattes: {curriculo['ultima_atualizacao_lattes']}")
 
 
@@ -112,6 +115,7 @@ def salvar_curriculos(curriculos: list[dict]) -> None:
             "citacoes": curriculo["citacoes"],
             "orientacoes": curriculo["orientacoes"],
             "premios_titulos": curriculo["premios_titulos"],
+            "resumo_curriculo": curriculo["resumo_curriculo"],
             "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
         }
 

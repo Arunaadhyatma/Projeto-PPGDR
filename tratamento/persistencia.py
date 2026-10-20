@@ -21,6 +21,8 @@ ARQUIVO_ORIENTACOES = PASTA_ANALISE / "orientacoes.csv"
 
 ARQUIVO_PREMIOS_TITULOS = PASTA_ANALISE / "premios_titulos.csv"
 
+ARQUIVO_RESUMOS = PASTA_ANALISE / "resumos_curriculos.csv"
+
 CAMPOS_ATIVIDADES = [
     "id_pesquisa", "periodo_original", "mes_inicio", "ano_inicio", "mes_fim",
     "ano_fim", "instituicao", "sigla_instituicao", "pais", "tipo_atividade",
@@ -90,6 +92,11 @@ CAMPOS_PREMIOS_TITULOS = [
     "ano",
     "premio_titulo",
     "instituicao_concedente",
+]
+
+CAMPOS_RESUMOS = [
+    "id_pesquisa",
+    "resumo_curriculo",
 ]
 
 def validar_id_pesquisa(id_pesquisa: str) -> None:
@@ -175,6 +182,9 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
         _substituir_registros(ARQUIVO_ORIENTACOES, CAMPOS_ORIENTACOES, id_pesquisa, resultado["orientacoes"])
     if "premios_titulos" in resultado:
         _substituir_registros(ARQUIVO_PREMIOS_TITULOS, CAMPOS_PREMIOS_TITULOS, id_pesquisa, resultado["premios_titulos"])
+    if "resumo_curriculo" in resultado:
+        registro = {"resumo_curriculo": resultado["resumo_curriculo"] or ""}
+        _substituir_registros(ARQUIVO_RESUMOS, CAMPOS_RESUMOS, id_pesquisa, [registro])
 
 def _adicionar_registros_historicos(caminho: Path, campos: list[str], id_pesquisa: str, novos: list[dict]) -> None:
     """
