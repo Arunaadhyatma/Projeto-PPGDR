@@ -495,6 +495,14 @@ class TesteColetaCDP(unittest.TestCase):
                 }
             ],
 
+            "premios_titulos": [
+                {
+                    "ano": 2025,
+                    "premio_titulo": "Prêmio de Pesquisa",
+                    "instituicao_concedente": "Universidade Exemplo",
+                }
+            ],
+
             "ultima_atualizacao_lattes":
                 "17/09/2026"
         }
@@ -584,6 +592,11 @@ class TesteColetaCDP(unittest.TestCase):
                     "papel": "Orientador"
                 }
             ]
+        )
+
+        self.assertEqual(
+            dados["premios_titulos"],
+            curriculo["premios_titulos"],
         )
 
         self.assertEqual(
