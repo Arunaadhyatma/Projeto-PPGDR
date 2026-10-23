@@ -8,8 +8,8 @@ def _parece_periodo_atividade(texto: str) -> bool:
     """
 
     padrao = (
-        r"^(?:\d{2}/)?\d{4}\s*-\s*"
-        r"(?:Atual|(?:\d{2}/)?\d{4})$"
+        r"^(?:\d{1,2}/)?\d{4}\s*-\s*"
+        r"(?:Atual|(?:\d{1,2}/)?\d{4})$"
     )
 
     return bool(

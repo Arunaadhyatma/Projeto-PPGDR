@@ -40,6 +40,9 @@ def identificar_tipo_formacao(texto: str) -> str | None:
 
     texto_lower = texto.lower()
 
+    if "pós-doutorado" in texto_lower or "pos-doutorado" in texto_lower:
+        return "Pós-doutorado"
+
     if "doutorado" in texto_lower:
         return "Doutorado"
 
@@ -239,8 +242,8 @@ def normalizar_periodo_atividade(periodo_original: str) -> dict:
     """
 
     padrao = (
-        r"^(?:(\d{2})/)?(\d{4})\s*-\s*"
-        r"(?:Atual|(?:(\d{2})/)?(\d{4}))$"
+        r"^(?:(\d{1,2})/)?(\d{4})\s*-\s*"
+        r"(?:Atual|(?:(\d{1,2})/)?(\d{4}))$"
     )
 
     match = re.match(

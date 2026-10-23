@@ -36,64 +36,64 @@ def _extrair_linhas_registro(bloco) -> list[str]:
 
 def extrair_formacao(html: str) -> list[dict]:
     """
-    Extrai somente os dados necessários da seção
-    'Formação acadêmica/titulação'.
+    Extrai formação acadêmica/titulação e pós-doutorado.
 
-    Não coleta título de trabalhos, orientadores,
+    Não coleta títulos de trabalhos, orientadores,
     bolsas, palavras-chave ou áreas de atuação.
     """
 
     soup = BeautifulSoup(html, "lxml")
 
-    ancora = soup.find("a", attrs={"name": "FormacaoAcademicaTitulacao"})
-
-    if ancora is None:
-        return []
-
-    container = ancora.find_next("div", class_="data-cell")
-
-    if container is None:
-        return []
-
-    blocos = container.find_all("div", recursive=False)
-
     registros = []
 
-    for i in range(0, len(blocos), 2):
-        if i + 1 >= len(blocos):
-            break
+    secoes = [
+        "FormacaoAcademicaTitulacao",
+        "FormacaoAcademicaPosDoutorado",
+    ]
 
-        periodo = blocos[i].get_text(" ", strip=True)
+    for nome_secao in secoes:
+        ancora = soup.find("a", attrs={"name": nome_secao})
 
-        linhas = _extrair_linhas_registro(blocos[i + 1])
-
-        if not linhas:
+        if ancora is None:
             continue
 
-        descricao_formacao = linhas[0]
+        container = ancora.find_next("div", class_="data-cell")
 
-        instituicao_original = (
-            linhas[1]
-            if len(linhas) >= 2
-            else None
-        )
+        if container is None:
+            continue
 
-        informacao_interrupcao = next(
-            (
-                linha
-                for linha in linhas[2:]
-                if linha.lower().startswith(
-                    "ano de interrupção:"
-                )
-            ),
-            None
-        )
+        blocos = container.find_all("div", recursive=False)
 
-        registros.append({
-            "periodo_original": periodo,
-            "descricao_formacao": descricao_formacao,
-            "instituicao_original": instituicao_original,
-            "informacao_interrupcao": informacao_interrupcao
-        })
+        for i in range(0, len(blocos) - 1, 2):
+            periodo = blocos[i].get_text(" ", strip=True)
+
+            linhas = _extrair_linhas_registro(blocos[i + 1])
+
+            if not linhas:
+                continue
+
+            descricao_formacao = linhas[0]
+
+            instituicao_original = (
+                linhas[1] if len(linhas) >= 2 else None
+            )
+
+            informacao_interrupcao = next(
+                (
+                    linha
+                    for linha in linhas[2:]
+                    if linha.lower().startswith(
+                        "ano de interrupção:"
+                    )
+                ),
+                None,
+            )
+
+            registros.append({
+                "periodo_original": periodo,
+                "descricao_formacao": descricao_formacao,
+                "instituicao_original": instituicao_original,
+                "informacao_interrupcao": informacao_interrupcao,
+            })
 
     return registros
