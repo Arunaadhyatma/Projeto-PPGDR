@@ -4,22 +4,22 @@ import argparse
 
 from coleta.abas_lote import (
     capturar_ids_curriculos,
-    localizar_nova_aba_curriculo,
 )
 from coleta.busca_lattes import (
     localizar_aba_busca,
     preencher_nome_busca,
     acionar_busca,
-    localizar_resultados_busca,
     abrir_detalhes_candidato,
-    conferir_detalhes_candidato,
+    aguardar_detalhes_candidato,
+    aguardar_previa_candidato,
     acionar_abertura_curriculo,
 )
-from coleta.curriculo_lote import extrair_curriculo_confirmado
+from coleta.curriculo_lote import aguardar_curriculo_confirmado
 from coleta.fechar_curriculo import fechar_aba_extraida
-from coleta.selecao_resultado import confirmar_candidato
+from coleta.selecao_resultado import confirmar_candidato, confirmar_resumo_candidato, validar_formacao_automatica
 from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.espera_resultados import aguardar_resultados
 
 
 def aguardar_usuario(mensagem: str) -> bool:
@@ -41,7 +41,7 @@ def aguardar_usuario(mensagem: str) -> bool:
         print("Pressione apenas Enter ou digite C.")
 
 
-def executar_busca_assistida(nome: str) -> dict | None:
+def executar_busca_assistida(nome: str, *, egresso: dict | None = None) -> dict | None:
     """Mantem as referencias da busca ate a extracao em memoria."""
 
     if not isinstance(nome, str) or not nome.strip():
@@ -54,47 +54,35 @@ def executar_busca_assistida(nome: str) -> dict | None:
     preencher_nome_busca(aba, nome)
     acionar_busca(aba, nome)
 
-    if not aguardar_usuario(
-        "Aguarde a lista de resultados aparecer no Brave."
-    ):
-        return None
-
-    print("2/5 — Lendo os resultados atuais.")
-    leitura = localizar_resultados_busca()
-    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato)
+    print("2/5 — Aguardando os resultados da consulta.")
+    leitura = aguardar_resultados(nome)
+    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, egresso=egresso)
 
     if escolhido is None:
         return None
 
-    print("3/5 — Abrindo os detalhes do candidato confirmado.")
+    print("3/5 — Abrindo o resumo do candidato selecionado.")
     abrir_detalhes_candidato(leitura, escolhido)
 
-    if not aguardar_usuario(
-        "Aguarde o painel com o botão Abrir Currículo aparecer."
-    ):
+    conferencia = aguardar_detalhes_candidato(leitura, escolhido)
+    aguardar_previa_candidato(conferencia)
+    if not confirmar_resumo_candidato(conferencia):
         return None
 
-    conferencia = conferir_detalhes_candidato(leitura, escolhido)
-
-    print("4/5 — Abrindo o currículo em uma nova aba.")
+    print("4/5 — Solicitando abertura do currículo.")
     ids_anteriores = capturar_ids_curriculos()
     acionar_abertura_curriculo(conferencia)
 
-    if not aguardar_usuario(
-        "Aguarde o currículo ficar completamente carregado na nova aba."
-    ):
-        return None
-
-    nova_aba = localizar_nova_aba_curriculo(ids_anteriores)
-
-    if nova_aba is None:
-        raise RuntimeError(
-            "Nenhuma nova aba de currículo foi identificada. "
-            "O navegador pode ter reutilizado uma aba existente."
-        )
-
-    print("5/5 — Conferindo o nome e extraindo somente a nova aba.")
-    curriculo = extrair_curriculo_confirmado(nova_aba, escolhido)
+    print("5/5 — Conferindo abertura, carregamento e identidade.")
+    nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
+    decisao = leitura.get("selecao_automatica")
+    if decisao:
+        validar_formacao_automatica(curriculo, decisao["criterios"])
+        curriculo = {**curriculo, "selecao_automatica": {
+            "motivo": decisao["motivo"], "criterios": decisao["criterios"],
+            "formacao_confirmada_no_curriculo": True,
+        }}
+        print("Formação do currículo confirmou o cruzamento com a fila.")
     try:
         fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
         print("Aba do currículo encerrada. Extração e HTML preservados em memória.")

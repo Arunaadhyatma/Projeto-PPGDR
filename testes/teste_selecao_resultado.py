@@ -4,7 +4,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from unittest.mock import patch
 
-from coleta.selecao_resultado import confirmar_candidato
+from coleta.selecao_resultado import confirmar_candidato, confirmar_resumo_candidato
 
 
 class TestSelecaoResultado(unittest.TestCase):
@@ -59,10 +59,13 @@ class TestSelecaoResultado(unittest.TestCase):
         self.assertEqual(perguntar.call_count, 1)
 
     def test_recusa_confirmacao(self):
-        self.assertIsNone(self.escolher(["1", "n"]))
+        with patch('builtins.input', return_value='n'), redirect_stdout(io.StringIO()):
+            self.assertFalse(confirmar_resumo_candidato({'candidato':self.leitura['resultados'][0]}))
 
     def test_confirmacao_vazia_nao_aprova(self):
-        self.assertIsNone(self.escolher(["1", ""]))
+        with patch('builtins.input', side_effect=['','n']) as perguntar, redirect_stdout(io.StringIO()):
+            self.assertFalse(confirmar_resumo_candidato({'candidato':self.leitura['resultados'][0]}))
+        self.assertEqual(perguntar.call_count,2)
 
     def test_repete_pergunta_apos_entrada_invalida(self):
         escolhido = self.escolher(["abc", "9", "2", "s"])
@@ -72,14 +75,14 @@ class TestSelecaoResultado(unittest.TestCase):
             self.leitura["resultados"][1],
         )
 
-    def test_resultado_unico_exige_confirmacao(self):
+    def test_selecao_basica_nao_confirma_identidade_antes_do_resumo(self):
         self.leitura["resultados"] = [
             self.leitura["resultados"][0]
         ]
 
         with patch(
             "builtins.input",
-            side_effect=["1", "s"],
+            side_effect=["1"],
         ) as perguntar, redirect_stdout(io.StringIO()):
             escolhido = confirmar_candidato(
                 self.leitura,
@@ -87,7 +90,7 @@ class TestSelecaoResultado(unittest.TestCase):
             )
 
         self.assertIsNotNone(escolhido)
-        self.assertEqual(perguntar.call_count, 2)
+        self.assertEqual(perguntar.call_count, 1)
 
     def test_sem_candidatos_nao_faz_perguntas(self):
         self.leitura["resultados"] = []

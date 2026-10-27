@@ -1,6 +1,7 @@
 import re
 import json
 import warnings
+import time
 
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -11,6 +12,13 @@ from coleta.cdp_lattes import ENDPOINT, ler_html_aba, executar_script_busca
 
 from parsers.resultados_busca import extrair_resultados_busca
 from parsers.detalhes_busca import extrair_detalhes_busca
+
+class ResultadosIndisponiveisError(RuntimeError):
+    """Nenhuma lista foi reconhecida; permite aguardar o carregamento."""
+
+
+class PainelNaoCarregadoError(RuntimeError):
+    """Painel ainda ausente; permite aguardar sem repetir o clique."""
 
 def localizar_aba_busca() -> dict:
     """Localiza uma única aba com o formulário de busca simples."""
@@ -331,7 +339,7 @@ def localizar_resultados_busca() -> dict:
         encontradas.append(leitura)
 
     if not encontradas:
-        raise RuntimeError(
+        raise ResultadosIndisponiveisError(
             "Nenhuma lista de resultados foi reconhecida. "
             "Confira o carregamento da página e o CAPTCHA."
         )
@@ -535,7 +543,7 @@ def conferir_detalhes_candidato(
     detalhes = extrair_detalhes_busca(atual["html"])
 
     if detalhes is None:
-        raise RuntimeError(
+        raise PainelNaoCarregadoError(
             "O painel de detalhes ainda não foi reconhecido."
         )
 
@@ -551,11 +559,29 @@ def conferir_detalhes_candidato(
         "detalhes": detalhes,
     }
 
-def acionar_abertura_curriculo(conferencia: dict) -> dict:
-    """Clica no botão do painel confirmado, sem resolver CAPTCHA."""
+def aguardar_detalhes_candidato(leitura: dict, escolhido: dict, *, timeout=60) -> dict:
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("Informe um prazo positivo.")
+    print("Aguardando o painel do candidato confirmado...")
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        try:
+            conferencia = conferir_detalhes_candidato(leitura, escolhido)
+        except PainelNaoCarregadoError:
+            time.sleep(0.3)
+            continue
+        print("Painel do candidato carregado e identidade conferida.")
+        return conferencia
+    raise RuntimeError("O painel não ficou pronto no prazo. Confira o Brave; o clique não foi repetido.")
+
+
+def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferir=False) -> dict:
+    """Reutiliza a conferência da prévia; só clica quando solicitado."""
 
     candidato = conferencia["candidato"]
     detalhes = conferencia["detalhes"]
+    if isinstance(timeout, bool) or not isinstance(timeout,(int,float)) or timeout <= 0:
+        raise ValueError("Informe um prazo positivo.")
 
     identificacao = re.match(
         r"""^javascript:abreDetalhe\(\s*(['"])([A-Za-z0-9_-]+)\1\s*(?:,|\))""",
@@ -628,20 +654,61 @@ def acionar_abertura_curriculo(conferencia: dict) -> dict:
             throw new Error("O botão de abertura não está disponível.");
         }
 
+        // O iframe pode existir no DOM antes de seu documento e scripts.
+        // Só consulta prontidão; não lê tokens nem aciona controles de CAPTCHA.
+        let documentoPrevia;
+        try {
+            documentoPrevia = previas[0].contentDocument;
+        } catch (_) {
+            return {previa_nao_verificavel: true};
+        }
+        if (!documentoPrevia || documentoPrevia.readyState !== "complete" ||
+            documentoPrevia.URL === "about:blank") {
+            return {previa_carregando: true};
+        }
+        const urlCarregada = new URL(documentoPrevia.URL);
+        if (urlCarregada.hostname !== endereco.hostname ||
+            urlCarregada.pathname !== endereco.pathname ||
+            urlCarregada.searchParams.get("id") !== endereco.searchParams.get("id") ||
+            urlCarregada.searchParams.get("metodo") !== "apresentar") {
+            return {previa_carregando: true};
+        }
+        if (typeof chamarFuncaoAbreCV !== "function") {
+            return {previa_carregando: true};
+        }
+        if (__SOMENTE_CONFERIR__) return {previa_pronta: true};
         botao.click();
 
         return {abertura_acionada: true};
     })()
-    """.replace("__IDENTIFICADOR__", identificador_json)
+    """.replace("__IDENTIFICADOR__", identificador_json).replace(
+        "__SOMENTE_CONFERIR__", "true" if somente_conferir else "false"
+    )
 
-    resultado = executar_script_busca(conferencia["aba"], script)
+    print("Conferindo o carregamento da prévia antes de solicitar a abertura...")
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        resultado = executar_script_busca(conferencia["aba"], script)
+        if isinstance(resultado, dict) and resultado.get("previa_carregando") is True:
+            # Nenhum clique ocorreu nesta tentativa. Pode conferir novamente.
+            time.sleep(0.3)
+            continue
+        if isinstance(resultado, dict) and resultado.get("previa_nao_verificavel") is True:
+            raise RuntimeError("Não foi possível conferir a prévia. Confira o painel no Brave.")
+        chave = "previa_pronta" if somente_conferir else "abertura_acionada"
+        if not isinstance(resultado, dict) or resultado.get(chave) is not True:
+            raise RuntimeError("O acionamento da abertura não foi confirmado.")
+        if somente_conferir:
+            print("Resumo inicial pronto para conferência.")
+        else:
+            print("Clique em Abrir Currículo solicitado. Aguardando confirmar a nova aba.")
+        return resultado  # Nunca repete o clique após acionamento ou exceção.
+    raise RuntimeError("A prévia não ficou pronta no prazo; nenhum clique de abertura foi efetuado.")
 
-    if (
-        not isinstance(resultado, dict)
-        or resultado.get("abertura_acionada") is not True
-    ):
-        raise RuntimeError(
-            "O acionamento da abertura não foi confirmado."
-        )
 
-    return resultado
+def aguardar_previa_candidato(conferencia: dict, *, timeout=60) -> dict:
+    return _operar_abertura_curriculo(conferencia, timeout=timeout, somente_conferir=True)
+
+
+def acionar_abertura_curriculo(conferencia: dict, *, timeout=60) -> dict:
+    return _operar_abertura_curriculo(conferencia, timeout=timeout)

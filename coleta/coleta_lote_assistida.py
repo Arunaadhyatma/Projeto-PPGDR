@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from coleta.busca_assistida import aguardar_usuario, executar_busca_assistida
+from coleta.busca_assistida import executar_busca_assistida
 from coleta.fila_coleta import selecionar_lote
 from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
@@ -38,14 +38,9 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         print(f"\nCandidato {numero + 1}/{len(lote)}: {item['nome_busca']}")
         try:
             preparar_nova_consulta()
-            if not aguardar_usuario(
-                "A busca simples está pronta; o retorno por Nova consulta é automático. "
-                "A aba do currículo será fechada automaticamente após a extração."
-            ):
-                registro["estado"] = "nao_concluido"
-                contexto["motivo_interrupcao"] = "cancelado_antes_da_busca"
-                break
-            curriculo = executar_busca_assistida(item["nome_busca"])
+            print("Busca simples pronta. Iniciando a próxima pesquisa automaticamente.")
+            print("Para interromper o lote, pressione Ctrl+C.")
+            curriculo = executar_busca_assistida(item["nome_busca"], egresso=item)
             if curriculo is None:
                 registro["estado"] = "nao_concluido"
                 print("Nenhum currículo foi extraído para esta pessoa.")

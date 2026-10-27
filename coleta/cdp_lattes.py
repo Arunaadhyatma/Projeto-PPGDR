@@ -34,7 +34,7 @@ def listar_abas_curriculos() -> list[dict]:
     return resultado
 
 
-def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA) -> str:
+def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA, *, incluir_estado=False):
     endereco = aba.get("webSocketDebuggerUrl", "")
     url = urlsplit(endereco)
     if (url.scheme != "ws" or url.hostname not in {"localhost", "127.0.0.1", "::1"}
@@ -66,6 +66,19 @@ def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA) -> str:
             return mensagem["result"]
 
     try:
+        if incluir_estado:
+            # Uma única fotografia: estado, endereço e HTML do mesmo documento.
+            resultado = comando("Runtime.evaluate", {
+                "expression": "({estado: document.readyState, url: location.href, html: document.documentElement ? document.documentElement.outerHTML : ''})",
+                "returnByValue": True,
+            })
+            if "exceptionDetails" in resultado:
+                raise RuntimeError("Não foi possível ler o estado do documento.")
+            valor = resultado.get("result", {}).get("value")
+            if (not isinstance(valor, dict) or valor.get("estado") not in ("loading", "interactive", "complete")
+                    or not isinstance(valor.get("url"), str) or not isinstance(valor.get("html"), str)):
+                raise RuntimeError("Estado do documento inválido.")
+            return valor
         documento = comando("DOM.getDocument", {"depth": 0})
         return comando("DOM.getOuterHTML", {"nodeId": documento["root"]["nodeId"]})["outerHTML"]
     finally:

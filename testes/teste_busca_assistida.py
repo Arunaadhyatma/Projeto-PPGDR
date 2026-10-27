@@ -11,12 +11,12 @@ class TestBuscaAssistida(unittest.TestCase):
     def setUp(self):
         nomes = (
             "localizar_aba_busca", "preencher_nome_busca", "acionar_busca",
-            "aguardar_usuario", "localizar_resultados_busca",
+            "aguardar_usuario", "aguardar_resultados",
             "confirmar_candidato", "abrir_detalhes_candidato",
-            "conferir_detalhes_candidato", "capturar_ids_curriculos",
-            "acionar_abertura_curriculo", "localizar_nova_aba_curriculo",
-            "extrair_curriculo_confirmado",
+            "aguardar_detalhes_candidato", "capturar_ids_curriculos",
+            "acionar_abertura_curriculo", "aguardar_curriculo_confirmado",
             "fechar_aba_extraida",
+            "aguardar_previa_candidato", "confirmar_resumo_candidato",
         )
         self.mocks = {nome: Mock() for nome in nomes}
         substituicao = patch.multiple(fluxo, **self.mocks)
@@ -33,12 +33,12 @@ class TestBuscaAssistida(unittest.TestCase):
 
         self.mocks["localizar_aba_busca"].return_value = self.aba
         self.mocks["aguardar_usuario"].return_value = True
-        self.mocks["localizar_resultados_busca"].return_value = self.leitura
+        self.mocks["aguardar_resultados"].return_value = self.leitura
         self.mocks["confirmar_candidato"].return_value = self.escolhido
-        self.mocks["conferir_detalhes_candidato"].return_value = self.conferencia
+        self.mocks["aguardar_detalhes_candidato"].return_value = self.conferencia
+        self.mocks["confirmar_resumo_candidato"].return_value = True
         self.mocks["capturar_ids_curriculos"].return_value = self.ids
-        self.mocks["localizar_nova_aba_curriculo"].return_value = self.nova
-        self.mocks["extrair_curriculo_confirmado"].return_value = self.curriculo
+        self.mocks["aguardar_curriculo_confirmado"].return_value = (self.nova, self.curriculo)
 
     def executar(self):
         with redirect_stdout(io.StringIO()):
@@ -49,8 +49,7 @@ class TestBuscaAssistida(unittest.TestCase):
         for nome in (
             "capturar_ids_curriculos",
             "acionar_abertura_curriculo",
-            "localizar_nova_aba_curriculo",
-            "extrair_curriculo_confirmado",
+            "aguardar_curriculo_confirmado",
             "fechar_aba_extraida",
         ):
             ordem.attach_mock(self.mocks[nome], nome)
@@ -67,17 +66,15 @@ class TestBuscaAssistida(unittest.TestCase):
         self.assertEqual(ordem.mock_calls, [
             call.capturar_ids_curriculos(),
             call.acionar_abertura_curriculo(self.conferencia),
-            call.localizar_nova_aba_curriculo(self.ids),
-            call.extrair_curriculo_confirmado(self.nova, self.escolhido),
+            call.aguardar_curriculo_confirmado(self.ids, self.escolhido),
             call.fechar_aba_extraida(self.nova, self.ids, self.curriculo),
         ])
 
-    def test_cancelamento_na_primeira_pausa_nao_abre_detalhes(self):
-        self.mocks["aguardar_usuario"].return_value = False
-        self.assertIsNone(self.executar())
-        self.mocks["localizar_resultados_busca"].assert_not_called()
+    def test_timeout_dos_resultados_nao_abre_detalhes(self):
+        self.mocks["aguardar_resultados"].side_effect = RuntimeError('Prazo esgotado')
+        with self.assertRaises(RuntimeError):self.executar()
         self.mocks["abrir_detalhes_candidato"].assert_not_called()
-        self.mocks["extrair_curriculo_confirmado"].assert_not_called()
+        self.mocks["aguardar_curriculo_confirmado"].assert_not_called()
 
     def test_sem_candidato_confirmado_nao_abre_detalhes(self):
         self.mocks["confirmar_candidato"].return_value = None
@@ -85,30 +82,30 @@ class TestBuscaAssistida(unittest.TestCase):
         self.mocks["abrir_detalhes_candidato"].assert_not_called()
         self.mocks["acionar_abertura_curriculo"].assert_not_called()
 
-    def test_cancelamento_no_painel_nao_abre_curriculo(self):
-        self.mocks["aguardar_usuario"].side_effect = [True, False]
-        self.assertIsNone(self.executar())
+    def test_timeout_no_painel_nao_abre_curriculo(self):
+        self.mocks["aguardar_detalhes_candidato"].side_effect = RuntimeError('Prazo esgotado')
+        with self.assertRaises(RuntimeError):self.executar()
         self.mocks["acionar_abertura_curriculo"].assert_not_called()
-        self.mocks["extrair_curriculo_confirmado"].assert_not_called()
+        self.mocks["aguardar_curriculo_confirmado"].assert_not_called()
 
-    def test_cancelamento_apos_abertura_nao_extrai(self):
-        self.mocks["aguardar_usuario"].side_effect = [True, True, False]
-        self.assertIsNone(self.executar())
+    def test_timeout_apos_abertura_nao_fecha_aba(self):
+        self.mocks["aguardar_curriculo_confirmado"].side_effect = RuntimeError('Prazo esgotado')
+        with self.assertRaises(RuntimeError):self.executar()
         self.mocks["acionar_abertura_curriculo"].assert_called_once()
-        self.mocks["extrair_curriculo_confirmado"].assert_not_called()
+        self.mocks["fechar_aba_extraida"].assert_not_called()
 
     def test_sem_nova_aba_nao_extrai_ou_escolhe_aba_antiga(self):
-        self.mocks["localizar_nova_aba_curriculo"].return_value = None
+        self.mocks["aguardar_curriculo_confirmado"].side_effect = RuntimeError('Nenhuma aba nova')
         with self.assertRaises(RuntimeError):
             self.executar()
-        self.mocks["extrair_curriculo_confirmado"].assert_not_called()
+        self.mocks["fechar_aba_extraida"].assert_not_called()
 
     def test_falha_na_abertura_nao_repete_clique(self):
         self.mocks["acionar_abertura_curriculo"].side_effect = TimeoutError()
         with self.assertRaises(TimeoutError):
             self.executar()
         self.mocks["acionar_abertura_curriculo"].assert_called_once()
-        self.mocks["extrair_curriculo_confirmado"].assert_not_called()
+        self.mocks["aguardar_curriculo_confirmado"].assert_not_called()
 
     def test_nome_vazio_nao_inicia_busca(self):
         with self.assertRaises(ValueError):
@@ -116,7 +113,7 @@ class TestBuscaAssistida(unittest.TestCase):
         self.mocks["localizar_aba_busca"].assert_not_called()
 
     def test_falha_na_extracao_nao_fecha_aba(self):
-        self.mocks['extrair_curriculo_confirmado'].side_effect = RuntimeError('Falha fictícia')
+        self.mocks['aguardar_curriculo_confirmado'].side_effect = RuntimeError('Falha fictícia')
         with self.assertRaises(RuntimeError):self.executar()
         self.mocks['fechar_aba_extraida'].assert_not_called()
 

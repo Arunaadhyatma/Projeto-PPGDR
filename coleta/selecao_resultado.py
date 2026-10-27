@@ -1,4 +1,80 @@
 from copy import deepcopy
+import re
+import unicodedata
+
+INSTITUICOES_FURB = {
+    "fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
+}
+
+def _normalizar_correspondencia(texto: str) -> str:
+    texto = unicodedata.normalize("NFD", texto.casefold())
+    return " ".join("".join(c for c in texto if not unicodedata.combining(c)).split())
+
+
+def avaliar_correspondencias(resultados: list[dict], egresso: dict, *, busca_completa: bool) -> dict:
+    """Avalia a descrição da busca sem abrir páginas, selecionar ou salvar.
+
+    A descrição pode omitir o mestrado de quem já tem doutorado. Ausência
+    de evidência completa exige escolha manual, não exclusão do candidato.
+    """
+    def manual(motivo):
+        return {"estado": "manual", "motivo": motivo, "candidato": None}
+
+    if busca_completa is not True:
+        return manual("Nem todas as páginas foram conferidas.")
+    if not isinstance(egresso, dict) or not isinstance(resultados, list):
+        raise ValueError("Informe a fila e uma lista de resultados válidas.")
+    nome = egresso.get("nome_busca")
+    nivel = egresso.get("nivel_formacao")
+    ano = egresso.get("ano_defesa_informado")
+    if (not isinstance(nome, str) or not nome.strip() or nivel not in ("Mestrado", "Doutorado")
+            or isinstance(ano, bool) or not isinstance(ano, int) or not 1900 <= ano <= 2099):
+        return manual("A fila não contém nome, nível e ano suficientes para o cruzamento.")
+    padrao = (
+        r"^" + nivel.casefold() + r" em desenvolvimento regional pel[ao]\s+"
+        r"(?P<instituicao>[^,]+),\s*[^()]+\(\s*(?P<ano>[0-9]{4})\s*\)"
+    )
+    compativeis = []
+    nomes_incompletos = False
+    for candidato in resultados:
+        if (not isinstance(candidato, dict) or not isinstance(candidato.get("nome"), str)
+                or not isinstance(candidato.get("descricao"), str)):
+            return manual("Há resultados incompletos; é necessária conferência manual.")
+        if _normalizar_correspondencia(candidato["nome"]) != _normalizar_correspondencia(nome):
+            continue
+        descricao = _normalizar_correspondencia(candidato["descricao"])
+        evidencia = re.match(padrao, descricao)
+        if evidencia is None:
+            nomes_incompletos = True
+            continue
+        if evidencia["instituicao"] in INSTITUICOES_FURB and int(evidencia["ano"]) == ano:
+            compativeis.append(candidato)
+    if len(compativeis) != 1:
+        return manual("Não há uma única correspondência completa com a fila.")
+    if nomes_incompletos:
+        return manual("Há homônimo cuja descrição não permite conferir a formação esperada.")
+    return {
+        "estado": "automatico",
+        "motivo": "Correspondência única de nome, nível, curso, FURB e ano na busca completa.",
+        "candidato": deepcopy(compativeis[0]),
+        "criterios": {"nome": nome, "nivel_formacao": nivel, "curso": "Desenvolvimento Regional",
+                      "instituicao": "FURB", "ano_conclusao": ano},
+    }
+
+
+def validar_formacao_automatica(curriculo: dict, criterios: dict) -> None:
+    """Bloqueia a seleção automática se a formação extraída não a confirmar."""
+    for formacao in curriculo.get("formacao", []):
+        if (
+            formacao.get("ano_fim") == criterios["ano_conclusao"]
+            and _normalizar_correspondencia(formacao.get("tipo_formacao") or "")
+                == _normalizar_correspondencia(criterios["nivel_formacao"])
+            and _normalizar_correspondencia(formacao.get("curso") or "") == "desenvolvimento regional"
+            and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
+            and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
+        ):
+            return
+    raise RuntimeError("A formação do currículo não confirmou o cruzamento automático. Confira a aba aberta; salvamento bloqueado para este candidato.")
 
 
 def confirmar_candidato(
@@ -39,7 +115,7 @@ def confirmar_candidato(
         print(candidato["descricao"])
 
     print()
-    print("Confira nome, formação e instituição antes de escolher.")
+    print("Escolha qual resumo deseja abrir. A confirmação será feita depois.")
     print("0 - Não selecionar nenhum candidato")
     if "p" in destinos:
         print("P - Próxima página")
@@ -68,15 +144,20 @@ def confirmar_candidato(
         escolhido = resultados[numero - 1]
 
         print()
-        print(f"Selecionado: {escolhido['nome']}")
+        print(f"Abrindo resumo de: {escolhido['nome']}")
         print(escolhido["descricao"])
 
-        confirmacao = input(
-            "Confirma que este é o currículo procurado? [S/N]: "
-        ).strip().lower()
-
-        if confirmacao != "s":
-            print("Seleção cancelada.")
-            return None
-
         return deepcopy(escolhido)
+
+
+def confirmar_resumo_candidato(conferencia: dict) -> bool:
+    print(f"Resumo de {conferencia['candidato']['nome']} carregado no Brave.")
+    print("Confira o resumo, a formação e as instituições antes de continuar.")
+    while True:
+        resposta = input("Este é o currículo procurado? [S/N]: ").strip().lower()
+        if resposta == 's':
+            return True
+        if resposta == 'n':
+            print("Candidato recusado. O currículo completo não será aberto.")
+            return False
+        print("Digite S para confirmar ou N para recusar.")

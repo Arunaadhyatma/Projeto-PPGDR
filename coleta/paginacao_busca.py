@@ -2,12 +2,15 @@
 
 import json
 import time
+from copy import deepcopy
 
 from bs4 import BeautifulSoup
 
 from coleta.busca_lattes import ler_resultados_busca, localizar_resultados_busca
 from coleta.cdp_lattes import executar_script_busca
 from parsers.paginacao_busca import extrair_paginacao_busca
+from coleta.selecao_resultado import avaliar_correspondencias
+from coleta.espera_resultados import conferir_resultados_carregados, normalizar_nome
 
 
 def consulta_html(html):
@@ -87,11 +90,42 @@ def navegar_pagina(leitura, destino, *, timeout=10):
     raise RuntimeError("A página solicitada não ficou pronta. Confira o Brave; o clique não foi repetido.")
 
 
-def selecionar_com_paginacao(leitura, nome, *, selecionar):
+def busca_completa_em_uma_pagina(leitura, nome):
+    if "html" not in leitura:
+        return False
+    estado = conferir_resultados_carregados(leitura, nome)
+    if estado is None or not estado["quantidade"]:
+        return False
+    paginacao = extrair_paginacao_busca(leitura["html"])
+    if paginacao["pagina_atual"] not in (None, 1):
+        return False
+    if any(p["numero"] != 1 for p in paginacao["paginas"]):
+        return False
+    if paginacao["total_resultados"] is not None:
+        return paginacao["total_resultados"] == estado["quantidade"]
+    resumo = BeautifulSoup(leitura["html"], "html.parser").select_one(".tit_form")
+    texto = " ".join(resumo.get_text(" ", strip=True).split()) if resumo else ""
+    return estado["quantidade"] == 1 and "Resultado de 1 - 1 de 1 encontrado" in texto
+
+
+def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None):
+    if egresso is not None and normalizar_nome(egresso.get("nome_busca", "")) != normalizar_nome(nome):
+        raise ValueError("A consulta não corresponde ao nome da fila.")
     while True:
         # Leituras antigas sem HTML continuam compatíveis com a seleção simples.
         if "html" in leitura:
             leitura = {**leitura, "paginacao": extrair_paginacao_busca(leitura["html"])}
+        if egresso is not None:
+            decisao = avaliar_correspondencias(leitura["resultados"], egresso,
+                        busca_completa=busca_completa_em_uma_pagina(leitura, nome))
+            if decisao["estado"] == "automatico":
+                print("Seleção automática: nome, nível, Desenvolvimento Regional, FURB e ano correspondem à fila.")
+                print(f"Candidato: {decisao['candidato']['nome']}. A formação será conferida no currículo.")
+                return {**leitura, "selecao_automatica": decisao}, decisao["candidato"]
+            print(f"Seleção manual: {decisao['motivo']}")
+        if len(leitura["resultados"]) == 1 and busca_completa_em_uma_pagina(leitura, nome):
+            print("Um único candidato na busca. Abrindo o resumo para sua conferência.")
+            return leitura, deepcopy(leitura["resultados"][0])
         escolhido = selecionar(leitura, nome)
         if isinstance(escolhido, dict) and set(escolhido) == {"pagina_destino"}:
             leitura = navegar_pagina(leitura, escolhido["pagina_destino"])

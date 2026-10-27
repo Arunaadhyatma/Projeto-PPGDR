@@ -1,13 +1,19 @@
 import unicodedata
+import time
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
 from coleta.cdp_lattes import ler_html_aba
+from coleta.abas_lote import localizar_nova_aba_curriculo
 from coleta.navegador_lattes import (
     extrair_id_lattes_html,
     processar_html_curriculo,
 )
+
+
+class CurriculoNaoCarregadoError(RuntimeError):
+    """O documento ainda não tem os elementos mínimos de um currículo."""
 
 
 def _normalizar_nome(nome: str) -> str:
@@ -25,6 +31,7 @@ def _normalizar_nome(nome: str) -> str:
 def extrair_curriculo_confirmado(
     aba: dict,
     candidato: dict,
+    *, html: str | None = None,
 ) -> dict:
     """
     Confere o nome e extrai uma única aba.
@@ -50,7 +57,8 @@ def extrair_curriculo_confirmado(
     ):
         raise ValueError("A aba não pertence ao Lattes.")
 
-    html = ler_html_aba(aba)
+    if html is None:
+        html = ler_html_aba(aba)
     soup = BeautifulSoup(html, "lxml")
 
     secoes = soup.select(
@@ -61,8 +69,10 @@ def extrair_curriculo_confirmado(
 
     nomes = soup.select("h2.nome")
 
-    if not secoes or len(nomes) != 1:
-        raise RuntimeError(
+    if len(nomes) > 1:
+        raise RuntimeError("Há mais de um nome no currículo; confira a página.")
+    if not secoes or not nomes:
+        raise CurriculoNaoCarregadoError(
             "O currículo carregado ainda não foi reconhecido. "
             "Confira a página e resolva o CAPTCHA manualmente, "
             "se houver."
@@ -88,3 +98,42 @@ def extrair_curriculo_confirmado(
         **resultado,
         "html_validacao": html,
     }
+
+
+def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, timeout=120):
+    if isinstance(timeout, bool) or not isinstance(timeout, (int,float)) or timeout <= 0:
+        raise ValueError("Informe um prazo positivo.")
+    print("Aguardando identificar uma nova aba de currículo...")
+    inicio = time.monotonic()
+    limite = inicio + timeout
+    aviso_abertura = False
+    aba_anunciada = False
+    while time.monotonic() < limite:
+        aba = localizar_nova_aba_curriculo(ids_anteriores)
+        if aba is None:
+            if not aviso_abertura and time.monotonic() - inicio >= 5:
+                print("Nenhuma nova aba de currículo identificada ainda.")
+                print("Confira no Brave o botão Abrir Currículo, eventual bloqueio de pop-up ou CAPTCHA.")
+                print("Se precisar abrir manualmente, o programa continuará aguardando, sem repetir o clique.")
+                aviso_abertura = True
+            time.sleep(0.3)
+            continue
+        if not aba_anunciada:
+            print("Nova aba de currículo identificada. Aguardando carregamento e conferência do nome...")
+            print("Resolva eventual CAPTCHA manualmente no Brave.")
+            aba_anunciada = True
+        documento = ler_html_aba(aba, incluir_estado=True)
+        if documento["estado"] != "complete":
+            time.sleep(0.3)
+            continue
+        # Valida também o endereço atual do documento: pode ter navegado desde
+        # a listagem das abas. A extração usa o HTML desta mesma fotografia.
+        aba = {**aba, "url": documento["url"]}
+        try:
+            curriculo = extrair_curriculo_confirmado(aba, candidato, html=documento["html"])
+        except CurriculoNaoCarregadoError:
+            time.sleep(0.3)
+            continue
+        print("Currículo carregado, nome conferido e extração concluída.")
+        return aba, curriculo
+    raise RuntimeError("O currículo não ficou pronto no prazo. Confira o Brave e eventual CAPTCHA. A aba não foi fechada.")

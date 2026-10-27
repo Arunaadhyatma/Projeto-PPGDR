@@ -28,13 +28,12 @@ class TestColetaLoteAssistida(unittest.TestCase):
             "html_validacao": "<p>Conteúdo fictício</p>",
         }
 
-    def executar(self, resultados, *, respostas=None, decisoes=None):
+    def executar(self, resultados, *, preparacoes=None, decisoes=None):
         original = deepcopy(self.lote)
         with tempfile.TemporaryDirectory() as pasta:
-            with patch.object(fluxo, "aguardar_usuario", side_effect=respostas or [True]*3), \
-                 patch.object(fluxo, "executar_busca_assistida", side_effect=resultados), \
+            with patch.object(fluxo, "executar_busca_assistida", side_effect=resultados), \
                  patch("builtins.input", side_effect=decisoes or ["e"]), \
-                 patch.object(fluxo, "preparar_nova_consulta"):
+                 patch.object(fluxo, "preparar_nova_consulta", side_effect=preparacoes):
                 caminho = fluxo.executar_lote(self.lote, pasta=Path(pasta))
             pacote = json.loads(caminho.read_text(encoding="utf-8")) if caminho else None
             arquivos = list(Path(pasta).iterdir())
@@ -63,7 +62,7 @@ class TestColetaLoteAssistida(unittest.TestCase):
                          ["extraido", "nao_concluido", "pendente"])
 
     def test_cancelamento_entre_pessoas_preserva_primeiro(self):
-        pacote = self.executar([self.curriculo(1)], respostas=[True, False])
+        pacote = self.executar([self.curriculo(1)], preparacoes=[None, KeyboardInterrupt()])
         self.assertEqual(len(pacote["conteudo"]["curriculos"]), 1)
         self.assertFalse(pacote["conteudo"]["contexto_lote"]["completo"])
 
@@ -104,6 +103,16 @@ class TestColetaLoteAssistida(unittest.TestCase):
         with patch.object(fluxo, "executar_busca_assistida") as busca:
             self.assertIsNone(fluxo.executar_lote([]))
             busca.assert_not_called()
+
+    def test_lote_completo_nao_pede_enter_entre_pessoas(self):
+        with patch('builtins.input', side_effect=AssertionError('Nenhuma pausa esperada')):
+            # O helper normalmente simula decisões de pular; aqui exercita o
+            # fluxo completo diretamente para detectar qualquer input novo.
+            with tempfile.TemporaryDirectory() as pasta, \
+                 patch.object(fluxo,'preparar_nova_consulta'), \
+                 patch.object(fluxo,'executar_busca_assistida',side_effect=[self.curriculo(i) for i in (1,2,3)]):
+                caminho=fluxo.executar_lote(self.lote,pasta=Path(pasta))
+                self.assertIsNotNone(caminho)
 
     def test_fechamento_nao_confirmado_preserva_extracao_e_nao_busca_proxima(self):
         curriculo = {**self.curriculo(1), '_fechamento_pendente': True}
