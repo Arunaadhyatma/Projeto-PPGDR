@@ -35,6 +35,7 @@ def _extrair_ano(texto: str, situacao: str) -> int | None:
 
     match = re.search(
         r"\b((?:19|20)\d{2})\.\s*"
+        r"(?:\d+\s*f\.\s*)?"
         r"(?=Dissertação|Tese|Trabalho|Iniciação|Monografia|Supervisão|Orientação)",
         texto,
         flags=re.IGNORECASE
@@ -49,7 +50,8 @@ def _extrair_curso(texto: str) -> str | None:
     """
 
     match = re.search(
-        r"\((?:Mestrado(?: Profissional)?|Doutorado|Graduação|Graduando|Especialização)"
+        r"\((?:Mestrado(?: Profissional)?|Doutorado|Graduação|Graduando|"
+        r"Aperfeiçoamento/Especialização|Especialização)"
         r"\s+em\s+([^)]+)\)",
         texto,
         flags=re.IGNORECASE
@@ -93,7 +95,9 @@ def extrair_orientacoes(html: str) -> list[dict]:
     Extrai orientações e supervisões em andamento e concluídas.
     """
 
-    soup = BeautifulSoup(html, "lxml")
+    # O CDP já entrega Unicode. Preserva os acentos mesmo em documentos
+    # extensos que ainda declaram uma codificação antiga no cabeçalho.
+    soup = BeautifulSoup(html, "html.parser")
 
     ancora = soup.find("a", attrs={"name": "Orientacoes"})
 
@@ -127,12 +131,31 @@ def extrair_orientacoes(html: str) -> list[dict]:
             elemento.get_text(" ", strip=True).split()
         )
 
+        ano = _extrair_ano(texto, situacao)
+        instituicao = _extrair_instituicao(texto)
+
+        # Formato observado: Pessoa. 2020. Universidade Exemplo, . Professor.
+        # O cabeçalho identifica a supervisão; não se infere o papel do nome.
+        if (
+            situacao == "Concluída"
+            and tipo_orientacao.casefold() == "supervisão de pós-doutorado"
+        ):
+            supervisao = re.search(
+                r"(?:^|\.\s+)((?:19|20)\d{2})\.\s+([^,.]+),\s*\.",
+                texto,
+            )
+            if supervisao:
+                if ano is None:
+                    ano = int(supervisao.group(1))
+                if instituicao is None:
+                    instituicao = supervisao.group(2).strip() or None
+
         orientacoes.append({
             "situacao": situacao,
             "tipo_orientacao": tipo_orientacao,
-            "ano": _extrair_ano(texto, situacao),
+            "ano": ano,
             "curso": _extrair_curso(texto),
-            "instituicao": _extrair_instituicao(texto),
+            "instituicao": instituicao,
             "papel": _extrair_papel(texto)
         })
 

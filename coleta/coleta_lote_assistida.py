@@ -1,0 +1,131 @@
+"""Seleciona uma fila e reúne extrações assistidas para revisão obrigatória."""
+
+import json
+from copy import deepcopy
+from pathlib import Path
+
+from coleta.busca_assistida import aguardar_usuario, executar_busca_assistida
+from coleta.fila_coleta import selecionar_lote
+from coleta.menu_lotes import escolher_lote
+from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
+from coleta.pacote_validacao import preparar_pacote_validacao
+
+
+def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
+    if not lote:
+        return None
+    # Valida toda a seleção antes de iniciar qualquer busca.
+    selecionados = deepcopy(lote)
+    for nivel in {item["nivel_formacao"] for item in selecionados}:
+        selecionar_lote(selecionados, nivel=nivel)
+    for item in selecionados:
+        if not isinstance(item.get("nome_busca"), str) or not item["nome_busca"].strip():
+            raise ValueError("Há candidato sem nome para busca.")
+    contexto = {
+        "completo": False,
+        "selecionados": [
+            {**{chave: item[chave] for chave in (
+                "id_fila", "nivel_formacao", "ano_defesa_informado", "nome_busca"
+            )}, "estado": "pendente"}
+            for item in selecionados
+        ],
+        "motivo_interrupcao": None,
+    }
+    curriculos = []
+    ids_extraidos = set()
+    for numero, item in enumerate(selecionados):
+        registro = contexto["selecionados"][numero]
+        print(f"\nCandidato {numero + 1}/{len(lote)}: {item['nome_busca']}")
+        try:
+            preparar_nova_consulta()
+            if not aguardar_usuario(
+                "A busca simples está pronta; o retorno por Nova consulta é automático. "
+                "Feche apenas a aba de currículo aberta nesta sequência anterior, "
+                "para que o próximo currículo abra em uma nova aba."
+            ):
+                registro["estado"] = "nao_concluido"
+                contexto["motivo_interrupcao"] = "cancelado_antes_da_busca"
+                break
+            curriculo = executar_busca_assistida(item["nome_busca"])
+            if curriculo is None:
+                registro["estado"] = "nao_concluido"
+                print("Nenhum currículo foi extraído para esta pessoa.")
+                print("Isso não confirma que ela não possui currículo.")
+                while True:
+                    resposta = input("P - Pular esta pessoa e continuar; E - Encerrar o lote: ").strip().lower()
+                    if resposta in ("p", "e"):
+                        break
+                    print("Digite P ou E.")
+                if resposta == "p":
+                    registro["estado"] = "pulado_sem_extracao"
+                    continue
+                contexto["motivo_interrupcao"] = "busca_sem_extracao"
+                break
+            if curriculo["id_lattes"] in ids_extraidos:
+                raise ValueError("O mesmo currículo foi selecionado duas vezes no lote.")
+            curriculo = deepcopy(curriculo)
+            curriculo["origem_fila"] = {
+                chave: item[chave] for chave in (
+                    "id_fila", "nivel_formacao", "ano_defesa_informado"
+                )
+            }
+            curriculos.append(curriculo)
+            ids_extraidos.add(curriculo["id_lattes"])
+            registro["estado"] = "extraido"
+            registro["referencia"] = f"curriculo_{len(curriculos):03d}"
+        except (KeyboardInterrupt, EOFError):
+            registro["estado"] = "nao_concluido"
+            contexto["motivo_interrupcao"] = "interrompido_pelo_usuario"
+            break
+        except Exception as erro:
+            registro["estado"] = "nao_concluido"
+            contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
+            print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
+            if isinstance(erro, NovaConsultaError):
+                print(f"Retorno à busca: {erro}")
+            break
+    contexto["total_planejado"] = len(selecionados)
+    contexto["total_extraido"] = len(curriculos)
+    contexto["completo"] = len(curriculos) == len(selecionados)
+    if not curriculos:
+        print("Nenhuma extração concluída. Nenhum pacote foi gerado.")
+        return None
+    print("Lote completo." if contexto["completo"] else "LOTE PARCIAL — há nomes não concluídos.")
+    print("Gerando pacote pendente de revisão. A fila e os CSVs não serão alterados.")
+    caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+    print(caminho.resolve())
+    return caminho
+
+
+def main() -> int:
+    print("COLETA ASSISTIDA EM LOTE — CAPTCHA MANUAL")
+    print("1 - Mestrado\n2 - Doutorado\n0 - Cancelar")
+    try:
+        escolha = input("Escolha o nível: ").strip()
+        if escolha == "0":
+            return 0
+        opcoes = {"1": ("Mestrado", "mestrado"), "2": ("Doutorado", "doutorado")}
+        if escolha not in opcoes:
+            raise ValueError("Opção inválida.")
+        nivel, sufixo = opcoes[escolha]
+        caminho = Path(f"dados/restritos/fila_candidatos_{sufixo}.json")
+        with caminho.open(encoding="utf-8") as arquivo:
+            fila = json.load(arquivo)
+        lote = escolher_lote(fila["candidatos"], nivel)
+        print(f"\nSelecionados: {len(lote)}")
+        for item in lote:
+            print(f"{item['ano_defesa_informado']} — {item['nome_busca']}")
+        if lote and input("Iniciar este lote? [S/N]: ").strip().lower() == "s":
+            executar_lote(lote)
+        return 0
+    except (KeyboardInterrupt, EOFError):
+        print("Operação cancelada.")
+        return 130
+    except Exception as erro:
+        print(f"Operação interrompida: {type(erro).__name__}.")
+        print("Se a geração do pacote começou, confira dados/validacao antes de repetir.")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

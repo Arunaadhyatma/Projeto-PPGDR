@@ -70,3 +70,92 @@ def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA) -> str:
         return comando("DOM.getOuterHTML", {"nodeId": documento["root"]["nodeId"]})["outerHTML"]
     finally:
         conexao.close(timeout=0)
+
+def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA):
+    """Executa um script na aba de busca por uma conexão isolada."""
+
+    pagina = urlsplit(aba.get("url", ""))
+
+    if (
+        aba.get("type") != "page"
+        or pagina.scheme not in ("http", "https")
+        or pagina.hostname != "buscatextual.cnpq.br"
+        or pagina.path == "/buscatextual/visualizacv.do"
+    ):
+        raise ValueError("A aba informada não é uma candidata de busca.")
+
+    endereco = aba.get("webSocketDebuggerUrl", "")
+    url = urlsplit(endereco)
+
+    if (
+        url.scheme != "ws"
+        or url.hostname not in ("localhost", "127.0.0.1", "::1")
+        or url.port != 9222
+    ):
+        raise RuntimeError("WebSocket CDP local inválido.")
+
+    if not isinstance(script, str) or not script.strip():
+        raise ValueError("O script não pode estar vazio.")
+
+    if timeout <= 0:
+        raise ValueError("O limite de tempo deve ser positivo.")
+
+    limite = time.monotonic() + timeout
+
+    conexao = create_connection(
+        endereco,
+        timeout=timeout,
+        suppress_origin=True,
+        http_no_proxy=["localhost", "127.0.0.1", "::1"],
+    )
+
+    try:
+        restante = limite - time.monotonic()
+
+        if restante <= 0:
+            raise TimeoutError("Tempo da operação esgotado.")
+
+        conexao.settimeout(restante)
+
+        conexao.send(json.dumps({
+            "id": 1,
+            "method": "Runtime.evaluate",
+            "params": {
+                "expression": script,
+                "returnByValue": True,
+                "userGesture": True,
+                "timeout": restante * 1000,
+            },
+        }))
+
+        while True:
+            restante = limite - time.monotonic()
+
+            if restante <= 0:
+                raise TimeoutError("Tempo da operação esgotado.")
+
+            conexao.settimeout(restante)
+            mensagem = json.loads(conexao.recv())
+
+            if mensagem.get("id") != 1:
+                continue
+
+            if "error" in mensagem:
+                raise RuntimeError("Falha na operação CDP.")
+
+            resultado = mensagem["result"]
+
+            if "exceptionDetails" in resultado:
+                raise RuntimeError("Falha ao executar a ação na página.")
+
+            retorno = resultado["result"]
+
+            if "value" not in retorno:
+                raise RuntimeError(
+                    "A ação não retornou um resultado verificável."
+                )
+
+            return retorno["value"]
+
+    finally:
+        conexao.close(timeout=0)

@@ -124,6 +124,7 @@ def extrair_curso(texto: str) -> str | None:
         r"Graduação interrompida em \d{4} em (.+?)\.",
         r"Graduação em (.+?)\.",
         r"Curso técnico/profissionalizante em andamento em (.+?)\.",
+        r"Mestrado em andamento em (.+?)\.",
         r"Mestrado em (.+?)\.",
         r"Doutorado em (.+?)\.",
         r"Especialização em (.+?)\.",

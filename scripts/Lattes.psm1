@@ -1,0 +1,112 @@
+function Invoke-LattesPython {
+    param([string[]]$Argumentos)
+
+    $raizProjeto = Split-Path -Parent $PSScriptRoot
+    $pythonProjeto = Join-Path $raizProjeto '.venv\Scripts\python.exe'
+
+    Push-Location -LiteralPath $raizProjeto
+    try {
+        if (Test-Path -LiteralPath $pythonProjeto) {
+            & $pythonProjeto @Argumentos
+        }
+        else {
+            & python @Argumentos
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+function coletar-egressos {
+    Invoke-LattesPython -Argumentos @('-m', 'coleta.coletar_egressos')
+}
+
+function coletar-lote {
+    Invoke-LattesPython -Argumentos @('-m', 'coleta.coleta_lote_assistida')
+}
+
+function analisar-lote {
+    param([switch]$AbrirPasta)
+
+    $raizProjeto = Split-Path -Parent $PSScriptRoot
+    $pastaValidacao = Join-Path $raizProjeto 'dados\validacao'
+    if (-not (Test-Path -LiteralPath $pastaValidacao)) {
+        Write-Host 'Nenhum pacote encontrado.'
+        return
+    }
+    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File |
+        Where-Object { $_.Name -match '^lote_[0-9a-f]{32}\.json$' } |
+        Sort-Object LastWriteTime -Descending)
+    if ($pacotes.Count -eq 0) {
+        Write-Host 'Nenhum pacote original encontrado.'
+        return
+    }
+    Write-Host 'Escolha o pacote para enviar ao ChatGPT (mais recentes primeiro):'
+    for ($indice = 0; $indice -lt $pacotes.Count; $indice++) {
+        Write-Host ('{0} - {1} | {2}' -f ($indice + 1), $pacotes[$indice].LastWriteTime, $pacotes[$indice].Name)
+    }
+    Write-Host '0 - Cancelar'
+    $resposta = Read-Host 'Numero do pacote'
+    $numero = 0
+    if (-not [int]::TryParse($resposta, [ref]$numero) -or $numero -lt 0 -or $numero -gt $pacotes.Count) {
+        Write-Host 'Opcao invalida.'
+        return
+    }
+    if ($numero -eq 0) { return }
+    $escolhido = $pacotes[$numero - 1]
+    Write-Host ''
+    Write-Host 'Anexe este arquivo ao ChatGPT para conferir dados e HTML:'
+    Write-Host $escolhido.FullName
+    Write-Host ''
+    Write-Host 'Solicite APROVADO ou REVISAR e o hash do conteudo conferido.'
+    Write-Host 'Este comando apenas localiza o pacote; nao executa analise por IA nem registra aprovacao.'
+    if ($AbrirPasta) {
+        Invoke-Item -LiteralPath $pastaValidacao
+    }
+}
+
+function listar-lotes {
+    $raizProjeto = Split-Path -Parent $PSScriptRoot
+    $pastaValidacao = Join-Path $raizProjeto 'dados\validacao'
+
+    if (-not (Test-Path -LiteralPath $pastaValidacao)) {
+        Write-Host 'Nenhum pacote de validacao encontrado.'
+        return
+    }
+
+    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File |
+        Where-Object { $_.Name -match '^lote_[0-9a-f]{32}\.json$' } |
+        Sort-Object LastWriteTime -Descending)
+
+    if ($pacotes.Count -eq 0) {
+        Write-Host 'Nenhum pacote original encontrado.'
+        return
+    }
+
+    $pacotes | Select-Object LastWriteTime, Name, FullName
+}
+
+function revisar-lote {
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [string]$Pacote,
+
+        [Parameter(Mandatory = $true, Position = 1)]
+        [ValidatePattern('^[0-9a-fA-F]{64}$')]
+        [string]$HashRevisado
+    )
+
+    Invoke-LattesPython -Argumentos @(
+        '-m', 'coleta.revisar_lote', $Pacote,
+        '--hash-revisado', $HashRevisado.ToLowerInvariant()
+    )
+}
+
+function testar-scraper {
+    Invoke-LattesPython -Argumentos @(
+        '-m', 'unittest', 'discover', '-s', 'testes', '-p', 'teste_*.py'
+    )
+}
+
+Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper

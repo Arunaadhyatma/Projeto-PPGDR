@@ -1,17 +1,190 @@
 # Coleta de currículos Lattes
 
-Inicie o Brave com `--remote-debugging-port=9222`, abra os currículos e resolva o CAPTCHA manualmente. No ambiente virtual do projeto, execute `coletar-egressos` (ou `python -m coleta.coletar_egressos`). O salvamento continua sujeito à confirmação no terminal.
+Scraper em Python para coletar informações de currículos já carregados no Brave. O CAPTCHA é resolvido manualmente. A extração gera um pacote de validação; cadastros e CSVs analíticos só são gravados após revisão aprovada, verificações locais e confirmação explícita no terminal.
+
+## Preparação
+
+Execute na pasta do repositório. Na primeira utilização:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Nas próximas sessões, ative o ambiente e carregue os atalhos:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+Import-Module .\scripts\Lattes.psm1 -Force -DisableNameChecking
+```
+
+Os atalhos são carregados por sessão. Não exigem alteração do perfil pessoal do PowerShell. O módulo utiliza o Python da `.venv` do projeto quando disponível e executa os comandos na raiz do repositório.
+
+| Comando | Função |
+|---|---|
+| `coletar-egressos` | Extrair as abas abertas e gerar um pacote pendente |
+| `coletar-lote` | Escolher nivel, ano e quantidade e iniciar a busca assistida |
+| `analisar-lote` | Escolher um pacote e mostrar o caminho para revisao manual no ChatGPT |
+| `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos |
+| `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento |
+| `testar-scraper` | Executar a suíte completa |
+
+## 1. Abrir os currículos
+
+Inicie o Brave com a porta de depuração habilitada. Exemplo no Windows:
+
+```powershell
+& "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe" `
+    --remote-debugging-port=9222 `
+    --user-data-dir="$env:LOCALAPPDATA\BraveLattesColeta"
+```
+
+Ajuste o caminho do executável se necessário. Use a janela desse perfil, abra os currículos e resolva os CAPTCHAs manualmente. Confira se cada currículo está efetivamente carregado.
+
+No modo de abas abertas, o programa apenas lê os currículos carregados. No modo assistido por fila, pesquisa nomes, solicita a escolha do candidato e abre o currículo confirmado. O CAPTCHA permanece manual.
+
+### Coleta assistida por ano ou quantidade
+
+Com os atalhos carregados, execute:
+
+```powershell
+coletar-lote
+```
+
+Escolha Mestrado ou Doutorado, o ano (Enter para todos) e a quantidade máxima (Enter para todos do filtro). As filas devem existir em `dados/restritos/fila_candidatos_mestrado.json` e `dados/restritos/fila_candidatos_doutorado.json`.
+
+Deixe uma única página de busca do Lattes aberta no Brave iniciado com depuração. O retorno por **Nova consulta** é automático. Siga as pausas do terminal, confirme o candidato e resolva qualquer CAPTCHA manualmente. Quando não houver extração, **P** pula a pessoa e **E** encerra o lote. A fila não é atualizada nesta etapa. Observe também a instrução do terminal para fechar a aba de currículo da sequência anterior, evitando sua reutilização pelo navegador.
+
+O resultado é um pacote pendente. Se algum nome for pulado ou o lote for interrompido, o pacote é marcado como parcial e registra os nomes extraídos e não concluídos. Sem extrações, nenhum pacote é gerado. Cadastros e CSVs não são gravados por esse comando.
+
+Para escolher o pacote e abrir sua pasta:
+
+```powershell
+analisar-lote -AbrirPasta
+```
+
+O comando lista os pacotes originais por data e solicita um número; não seleciona o mais recente automaticamente. Anexe o arquivo escolhido ao ChatGPT. Esse atalho apenas facilita localizar o arquivo: a análise continua manual e o salvamento mantém a aprovação vinculada ao hash e a confirmação S/N de `revisar-lote`. Não é um comando de análise estatística ou de dashboard.
+
+Sem os atalhos, a coleta assistida também pode ser iniciada com `python -m coleta.coleta_lote_assistida`.
+
+## 2. Extrair e gerar o pacote
+
+```powershell
+coletar-egressos
+```
+
+Sem os atalhos:
+
+```powershell
+python -m coleta.coletar_egressos
+```
+
+O comando lê as abas Lattes, executa as validações locais e gera `dados/validacao/lote_<identificador>.json`. O terminal apresenta a quantidade de currículos e o caminho do pacote.
+
+O pacote contém dados extraídos, contagens, o HTML utilizado na mesma leitura, erros locais, hash SHA-256 e parecer inicialmente `pendente`. Ele é gerado também quando há erros locais, para permitir sua conferência. Lotes vazios são rejeitados.
+
+Nesta etapa, nenhum identificador de pesquisa é cadastrado e nenhum CSV analítico é gravado. Confira os avisos: falhas em abas podem produzir um pacote com apenas parte dos currículos pretendidos.
+
+Para localizar os pacotes disponíveis:
+
+```powershell
+listar-lotes
+```
+
+A listagem mostra arquivos originais existentes, não necessariamente lotes ainda sem revisão ou sem salvamento.
+
+## 3. Revisar no ChatGPT
+
+Anexe o JSON escolhido e solicite a revisão seguindo o campo `instrucao_revisao`. A revisão deve comparar dados e HTML, respeitar as categorias previstas pelo scraper e concluir com **APROVADO** ou **REVISAR**, identificando o hash do conteúdo revisado.
+
+O envio ao ChatGPT é manual. O pacote contém dados pessoais e HTML real; compartilhe-o somente no contexto autorizado da pesquisa.
+
+As validações locais atuais verificam a estrutura externa: campos obrigatórios, listas de registros, formato do ID Lattes, tipo do resumo, data de atualização e presença do HTML. Elas ainda não validam integralmente os campos internos nem a correspondência das contagens com o HTML. Ausência de registros não é, por si só, um erro.
+
+Se houver divergência, corrija o código, execute os testes e gere um novo pacote. Não edite o conteúdo do JSON aprovado: a aprovação é vinculada ao hash daquele conteúdo.
+
+## 4. Registrar o parecer e decidir sobre o salvamento
+
+Use o caminho do pacote original e o hash informado na revisão. Substitua os exemplos abaixo pelos valores reais:
+
+```powershell
+revisar-lote -Pacote "dados/validacao/lote_<identificador>.json" -HashRevisado "<hash SHA-256 da revisao>"
+```
+
+Sem os atalhos:
+
+```powershell
+python -m coleta.revisar_lote "dados/validacao/lote_<identificador>.json" --hash-revisado "<hash SHA-256 da revisao>"
+```
+
+O comando não realiza a revisão por IA. Ele registra o parecer que o utilizador informa após a conferência manual e cria um arquivo `lote_<identificador>_revisao_<identificador>.json`, preservando o original.
+
+- **Aprovado:** exige hash correspondente e ausência de erros locais; então apresenta a confirmação de salvamento.
+- **Revisar:** registra o parecer e encerra sem persistir o lote. Os arquivos ficam disponíveis para conferência.
+
+Após aprovação válida:
+
+```text
+Deseja salvar esta coleta? [S/N]:
+```
+
+- **S:** associa os currículos aos identificadores `EGR_XXXX` e grava os CSVs.
+- **N:** cancela o salvamento e pergunta se o pacote deve ser mantido.
+
+```text
+Manter o pacote para retomar depois? [S/N]:
+```
+
+- **S:** mantém o pacote e as revisões. Para retomar, execute novamente `revisar-lote` com o pacote original e seu hash; o fluxo solicitará novamente o registro do parecer.
+- **N:** remove o pacote original e todas as revisões correspondentes na mesma pasta, preservando outros lotes, cadastros e CSVs existentes.
+
+Qualquer resposta diferente de `S` na confirmação de salvamento cancela a gravação. Na pergunta de retenção, somente `N` explícito exclui os arquivos.
+
+Atualmente os pacotes e revisões também permanecem após um salvamento bem-sucedido; não há limpeza automática desse caminho. O salvamento dos vários CSVs não é transacional: se falhar após começar a gravação, confira os arquivos antes de repetir.
+
+## Dados coletados e persistência
+
+O scraper coleta formação acadêmica, incluindo pós-doutorado; vínculos e atividades profissionais; última atualização; artigos publicados, livros e capítulos; indicadores de citações; orientações; prêmios e títulos; e resumo do currículo.
+
+Os CSVs analíticos usam `id_pesquisa` no formato `EGR_XXXX`. A associação com o ID Lattes fica na camada restrita. Pacotes de validação também contêm o ID Lattes e o HTML; textos livres podem permitir identificação mesmo sem uma coluna de ID Lattes.
+
+As recoletas substituem os registros das dimensões comuns por egresso. Citações preservam observações históricas sem repetir snapshots equivalentes. Listas vazias podem remover registros anteriores daquela dimensão ao salvar uma recoleta.
+
+A pasta `dados/` é ignorada pelo Git. Não versione HTMLs reais, pacotes, revisões, cadastros ou CSVs da pesquisa. Antes de cada checkpoint:
+
+```powershell
+git ls-files dados
+git status --short
+git diff --check
+```
+
+`git ls-files dados` deve ficar sem saída. O `.gitignore` não remove arquivos que já estejam rastreados.
+
+Os CSVs usam vírgula e codificação UTF-8 com BOM. Para visualizar no Excel, importe por **Dados → De Texto/CSV**, selecionando vírgula e UTF-8. Não substitua separadores manualmente.
 
 ## Conexão com o navegador
 
-A coleta consulta `http://127.0.0.1:9222/json/list` e lê o DOM das abas Lattes por WebSockets CDP individuais. Não usa mais `connect_over_cdp` no fluxo de coleta: essa chamada inicializa todas as abas e pode ficar bloqueada por páginas que não respondem, mesmo quando `/json/version` e o WebSocket funcionam.
+A coleta consulta `http://127.0.0.1:9222/json/list` e lê o DOM por WebSockets CDP individuais, usando `DOM.getDocument` e `DOM.getOuterHTML`.
 
-Na sessão diagnosticada, comandos de inicialização de duas abas não responderam, enquanto as quatro abas de currículo aceitaram a leitura isolada. A causa interna do travamento dessas duas abas não foi determinada; não é necessário fechá-las para coletar os currículos acessíveis.
+O fluxo não usa `connect_over_cdp`: a inicialização conjunta de abas podia ficar bloqueada por páginas que não respondiam. Cada aba tem limite total de 10 segundos para conexão e leitura. Uma falha não interrompe o processamento das demais; os avisos identificam o número da aba candidata, sem expor URLs ou IDs pessoais.
 
-Cada aba tem um limite total de 10 segundos para conexão e leitura. Falhas são informadas por número de aba candidata, sem URLs ou identificadores pessoais. As demais continuam sendo processadas; confira os avisos antes de salvar um lote parcial. A coleta não navega, não resolve CAPTCHA e não fecha o navegador. Currículos duplicados são eliminados pelo ID Lattes; somente a camada restrita recebe esse identificador.
+Currículos duplicados são eliminados pelo ID Lattes dentro da extração do lote. Isso não equivale a um controle de lotes já persistidos.
 
-A dependência `websocket-client==1.9.0` está em `requirements.txt`. Instale as dependências no ambiente virtual com `python -m pip install -r requirements.txt`.
+A dependência `websocket-client` está declarada em `requirements.txt`.
 
-## Verificação
+## Testes e checkpoints
 
-Execute `python -m unittest discover -s testes -p "teste_*.py"`. Os testes novos cobrem isolamento de falhas, CAPTCHA, deduplicação, limite de leitura, fechamento do socket, atividades, metadados e pseudonimização. A persistência é testada em diretório temporário.
+```powershell
+testar-scraper
+```
+
+Ou:
+
+```powershell
+python -m unittest discover -s testes -p "teste_*.py"
+```
+
+Os testes usam dados fictícios e diretórios temporários para verificar parsers, normalização, conexão, pseudonimização, persistência, geração de pacotes, hashes, registro de pareceres, bloqueios de salvamento e descarte. Nenhum currículo real deve ser incluído como fixture.
+
+Após concluir uma funcionalidade, executar a suíte e revisar as alterações, faça commit e push antes de iniciar a próxima.

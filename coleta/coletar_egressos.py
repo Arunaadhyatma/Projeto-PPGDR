@@ -2,6 +2,8 @@ from coleta.navegador_lattes import (
     coletar_curriculos_abertos
 )
 
+from coleta.pacote_validacao import preparar_pacote_validacao
+
 from tratamento.identificadores import (
     buscar_por_id_lattes,
     gerar_proximo_id,
@@ -73,7 +75,7 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
     print("RESUMO DA COLETA")
     print("=" * 70)
 
-    for numero, curriculo in enumerate(curriculos,start=1):
+    for numero, curriculo in enumerate(curriculos,start=1):    
         resumo = curriculo["resumo_curriculo"]       
         situacao = ("NOVO" if curriculo["novo_cadastro"] else "JÁ CADASTRADO")
         situacao_resumo = "Sim" if resumo else "Não"
@@ -123,51 +125,39 @@ def salvar_curriculos(curriculos: list[dict]) -> None:
 
 
 def main():
-
     print("=" * 70)
-    print("COLETA DE EGRESSOS - CURRÍCULOS LATTES")
+    print("COLETA DE EGRESSOS - VALIDAÇÃO DO LOTE")
     print("=" * 70)
-
     print()
     print("Procurando currículos carregados no Brave...")
 
     try:
-        curriculos = coletar_curriculos_abertos()
+        curriculos = coletar_curriculos_abertos(
+            incluir_html=True,
+        )
 
-        curriculos = preparar_curriculos(curriculos)
-
-    except Exception as erro:
-        print()
-        print("Não foi possível realizar a coleta.")
-        print(f"Erro: {erro}")
-        return
-
-    mostrar_resumo(curriculos)
-
-    print()
-    print("=" * 70)
-
-    confirmacao = input("Deseja salvar esta coleta? [S/N]: ").strip().lower()
-
-    if confirmacao != "s":
-        print()
-        print("Coleta cancelada. Nenhum dado foi salvo.")
-        return
-
-    try:
-        salvar_curriculos(curriculos)
+        caminho = preparar_pacote_validacao(curriculos)
 
     except Exception as erro:
         print()
-        print("Ocorreu um erro durante o salvamento.")
-        print(f"Erro: {erro}")
+        print("Não foi possível gerar o pacote de validação.")
+        print(f"Tipo do erro: {type(erro).__name__}")
+        print("Nenhum cadastro ou CSV analítico foi gravado.")
         return
 
     print()
-    print("=" * 70)
-    print("Coleta concluída com sucesso.")
-    print(f"Currículos processados: {len(curriculos)}")
-    print("=" * 70)
+    print(f"Currículos incluídos no pacote: {len(curriculos)}")
+    print("Estado: PENDENTE DE REVISÃO")
+    print()
+    print("Pacote de validação:")
+    print(caminho.resolve())
+    print()
+    print("Anexe esse arquivo ao ChatGPT e solicite a conferência")
+    print("conforme o campo instrucao_revisao do pacote.")
+    print()
+    print("O pacote pode conter erros locais que exigem correção.")
+    print("Nenhum cadastro ou CSV analítico foi gravado.")
+    print("O salvamento permanece bloqueado neste comando.")
 
 
 if __name__ == "__main__":

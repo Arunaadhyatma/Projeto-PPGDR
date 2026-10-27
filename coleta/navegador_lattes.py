@@ -124,7 +124,7 @@ def coletar_curriculo_aberto() -> dict:
     return resultado
 
 
-def coletar_curriculos_abertos() -> list[dict]:
+def coletar_curriculos_abertos(*, incluir_html: bool = False) -> list[dict]:
     """Lê apenas as abas Lattes existentes, com conexão isolada por aba.
 
     Não navega, não resolve CAPTCHA e não fecha abas. Uma falha em uma
@@ -147,7 +147,9 @@ def coletar_curriculos_abertos() -> list[dict]:
             if id_lattes in ids_processados:
                 continue
             resultado = processar_html_curriculo(html, texto)
-            curriculos.append({"id_lattes": id_lattes, **resultado})
+            curriculo = {"id_lattes": id_lattes, **resultado}
+            if incluir_html: curriculo["html_validacao"] = html
+            curriculos.append(curriculo)
             ids_processados.add(id_lattes)
         except Exception as erro:
             # URLs, tokens de CAPTCHA e identificadores não vão para o terminal.

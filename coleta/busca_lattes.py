@@ -1,0 +1,648 @@
+import re
+import json
+import warnings
+
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, build_opener
+
+from bs4 import BeautifulSoup
+
+from coleta.cdp_lattes import ENDPOINT, ler_html_aba, executar_script_busca
+
+from parsers.resultados_busca import extrair_resultados_busca
+from parsers.detalhes_busca import extrair_detalhes_busca
+
+def localizar_aba_busca() -> dict:
+    """Localiza uma única aba com o formulário de busca simples."""
+
+    with build_opener(ProxyHandler({})).open(
+        ENDPOINT + "/json/list",
+        timeout=5,
+    ) as resposta:
+        abas = json.load(resposta)
+
+    if not isinstance(abas, list):
+        raise ValueError("Resposta inválida do navegador.")
+
+    encontradas = []
+
+    for numero, aba in enumerate(abas, start=1):
+        if not isinstance(aba, dict):
+            continue
+
+        url = urlsplit(aba.get("url", ""))
+
+        if (
+            aba.get("type") != "page"
+            or url.scheme not in ("http", "https")
+            or url.hostname != "buscatextual.cnpq.br"
+        ):
+            continue
+
+        if url.path == "/buscatextual/visualizacv.do":
+            continue
+
+        try:
+            html = ler_html_aba(aba)
+            soup = BeautifulSoup(html, "lxml")
+
+            formulario = soup.select_one("#busca_simples")
+
+            if formulario is None:
+                continue
+
+            campos = (
+                "#buscaNome",
+                "#textoBusca",
+                "#buscarDoutores",
+                "#buscarDemais",
+            )
+
+            if all(
+                formulario.select_one(campo) is not None
+                for campo in campos
+            ):
+                encontradas.append(aba)
+
+        except Exception as erro:
+            warnings.warn(
+                f"Aba candidata {numero}: não foi possível conferir "
+                f"o formulário ({type(erro).__name__}).",
+                stacklevel=2,
+            )
+
+    if not encontradas:
+        raise RuntimeError(
+            "Nenhuma aba com o formulário de busca do Lattes "
+            "foi encontrada. Abra a busca simples no Brave."
+        )
+
+    if len(encontradas) > 1:
+        raise RuntimeError(
+            "Há mais de uma aba com o formulário de busca. "
+            "Mantenha apenas uma para esta operação."
+        )
+
+    return encontradas[0]
+
+def preencher_nome_busca(aba: dict, nome: str) -> dict:
+    """Preenche a busca simples, sem executar a pesquisa."""
+
+    if not isinstance(nome, str) or not nome.strip():
+        raise ValueError("Informe um nome para pesquisar.")
+
+    nome = " ".join(nome.split())
+
+    # Serialização protege aspas e outros caracteres no nome.
+    nome_json = json.dumps(nome, ensure_ascii=True)
+
+    script = """
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+
+        const formulario = document.querySelector("#busca_simples");
+
+        if (
+            !formulario ||
+            formulario.getClientRects().length === 0
+        ) {
+            throw new Error("A busca simples não está visível.");
+        }
+
+        const obter = (seletor, tipo) => {
+            const elementos = formulario.querySelectorAll(seletor);
+
+            if (
+                elementos.length !== 1 ||
+                !(elementos[0] instanceof HTMLInputElement) ||
+                elementos[0].type !== tipo ||
+                elementos[0].disabled
+            ) {
+                throw new Error("Controle de busca indisponível.");
+            }
+
+            return elementos[0];
+        };
+
+        const porNome = obter("#buscaNome", "checkbox");
+        const porAssunto = obter("#buscaAssunto", "checkbox");
+        const campo = obter("#textoBusca", "text");
+        const doutores = obter("#buscarDoutores", "checkbox");
+        const demais = obter("#buscarDemais", "checkbox");
+
+        if (!porNome.checked) {
+            porNome.click();
+        }
+
+        if (!porNome.checked || porAssunto.checked) {
+            throw new Error("Não foi possível ativar a busca por nome.");
+        }
+
+        for (const base of [doutores, demais]) {
+            if (!base.checked) {
+                base.click();
+            }
+        }
+
+        const nomePesquisado = __NOME_JSON__;
+
+        campo.value = nomePesquisado;
+        campo.dispatchEvent(new Event("input", {bubbles: true}));
+        campo.dispatchEvent(new Event("change", {bubbles: true}));
+
+        if (
+            campo.value !== nomePesquisado ||
+            !doutores.checked ||
+            !demais.checked
+        ) {
+            throw new Error("O preenchimento não foi confirmado.");
+        }
+
+        return {
+            preenchido: true,
+            nome: campo.value,
+            doutores: doutores.checked,
+            demais: demais.checked,
+            busca_disparada: false
+        };
+    })()
+    """.replace("__NOME_JSON__", nome_json)
+
+    resultado = executar_script_busca(aba, script)
+
+    if (
+        not isinstance(resultado, dict)
+        or resultado.get("preenchido") is not True
+        or resultado.get("nome") != nome
+        or resultado.get("doutores") is not True
+        or resultado.get("demais") is not True
+        or resultado.get("busca_disparada") is not False
+    ):
+        raise RuntimeError("O formulário não confirmou o preenchimento.")
+
+    return resultado
+
+def acionar_busca(aba: dict, nome_esperado: str) -> dict:
+    """Aciona uma pesquisa, sem escolher resultados ou resolver CAPTCHA."""
+
+    if not isinstance(nome_esperado, str) or not nome_esperado.strip():
+        raise ValueError("Informe o nome esperado para a pesquisa.")
+
+    nome_esperado = " ".join(nome_esperado.split())
+    nome_json = json.dumps(nome_esperado, ensure_ascii=True)
+
+    script = """
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+
+        const formulario = document.querySelector("#busca_simples");
+
+        if (
+            !formulario ||
+            formulario.getClientRects().length === 0
+        ) {
+            throw new Error("A busca simples não está visível.");
+        }
+
+        const campo = formulario.querySelector("#textoBusca");
+        const porNome = formulario.querySelector("#buscaNome");
+        const porAssunto = formulario.querySelector("#buscaAssunto");
+        const doutores = formulario.querySelector("#buscarDoutores");
+        const demais = formulario.querySelector("#buscarDemais");
+
+        if (
+            !campo || !porNome || !porAssunto ||
+            !doutores || !demais ||
+            campo.disabled ||
+            campo.value !== __NOME_JSON__ ||
+            !porNome.checked ||
+            porAssunto.checked ||
+            !doutores.checked ||
+            !demais.checked
+        ) {
+            throw new Error("O formulário mudou antes da pesquisa.");
+        }
+
+        const botoes = Array.from(
+            document.querySelectorAll(
+                'a.button[id="botaoBuscaFiltros"]'
+            )
+        ).filter(botao => {
+            const estilo = getComputedStyle(botao);
+
+            return (
+                botao.getClientRects().length > 0 &&
+                estilo.visibility === "visible" &&
+                botao.getAttribute("aria-disabled") !== "true"
+            );
+        });
+
+        if (botoes.length !== 1) {
+            throw new Error("Não há um botão principal inequívoco.");
+        }
+
+        botoes[0].click();
+
+        return {acionado: true};
+    })()
+    """.replace("__NOME_JSON__", nome_json)
+
+    resultado = executar_script_busca(aba, script)
+
+    if (
+        not isinstance(resultado, dict)
+        or resultado.get("acionado") is not True
+    ):
+        raise RuntimeError("O acionamento da busca não foi confirmado.")
+
+    return resultado
+
+def ler_resultados_busca(aba: dict) -> dict:
+    """
+    Lê uma fotografia dos resultados da aba informada.
+
+    Não pesquisa novamente, não abre resultados e não grava arquivos.
+    """
+
+    url = urlsplit(aba.get("url", ""))
+
+    if (
+        aba.get("type") != "page"
+        or url.scheme not in ("http", "https")
+        or url.hostname != "buscatextual.cnpq.br"
+        or url.path == "/buscatextual/visualizacv.do"
+    ):
+        raise ValueError("A aba informada não é uma candidata de busca.")
+
+    html = ler_html_aba(aba)
+    soup = BeautifulSoup(html, "lxml")
+
+    if soup.select_one(".resultado > ol") is None:
+        raise RuntimeError(
+            "A lista de resultados ainda não foi reconhecida. "
+            "Confira a página e resolva o CAPTCHA manualmente, "
+            "se houver."
+        )
+
+    return {
+        "aba": aba.copy(),
+        "html": html,
+        "resultados": extrair_resultados_busca(html),
+    }
+
+def localizar_resultados_busca() -> dict:
+    """Localiza uma única página de resultados nas abas atuais."""
+
+    with build_opener(ProxyHandler({})).open(
+        ENDPOINT + "/json/list",
+        timeout=5,
+    ) as resposta:
+        abas = json.load(resposta)
+
+    if not isinstance(abas, list):
+        raise ValueError("Resposta inválida do navegador.")
+
+    encontradas = []
+
+    for aba in abas:
+        if not isinstance(aba, dict):
+            continue
+
+        url = urlsplit(aba.get("url", ""))
+
+        if (
+            aba.get("type") != "page"
+            or url.scheme not in ("http", "https")
+            or url.hostname != "buscatextual.cnpq.br"
+            or url.path == "/buscatextual/visualizacv.do"
+        ):
+            continue
+
+        try:
+            leitura = ler_resultados_busca(aba)
+        except RuntimeError:
+            # A página pode ser o formulário ou não estar pronta.
+            continue
+
+        encontradas.append(leitura)
+
+    if not encontradas:
+        raise RuntimeError(
+            "Nenhuma lista de resultados foi reconhecida. "
+            "Confira o carregamento da página e o CAPTCHA."
+        )
+
+    if len(encontradas) > 1:
+        raise RuntimeError(
+            "Há mais de uma página de resultados. "
+            "Mantenha apenas a página da pesquisa desejada."
+        )
+
+    return encontradas[0]
+
+def abrir_detalhes_candidato(
+    leitura: dict,
+    escolhido: dict,
+) -> dict:
+    """Aciona os detalhes somente se os resultados não mudaram."""
+
+    resultados = leitura.get("resultados")
+
+    if (
+        not isinstance(resultados, list)
+        or not isinstance(escolhido, dict)
+        or escolhido not in resultados
+    ):
+        raise ValueError("O candidato não pertence à leitura confirmada.")
+
+    campos = ("nome", "descricao", "acao_detalhe")
+
+    esperados = [
+        {campo: candidato[campo] for campo in campos}
+        for candidato in resultados
+    ]
+
+    selecionado = {
+        campo: escolhido[campo]
+        for campo in campos
+    }
+
+    script = r"""
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+
+        const normalizar = texto =>
+            texto.replace(/\s+/g, " ").trim();
+
+        const extrairTexto = elemento => {
+            const leitor = document.createTreeWalker(
+                elemento,
+                NodeFilter.SHOW_TEXT
+            );
+
+            const partes = [];
+
+            while (leitor.nextNode()) {
+                const texto = leitor.currentNode.nodeValue.trim();
+
+                if (texto) {
+                    partes.push(texto);
+                }
+            }
+
+            return normalizar(partes.join(" "));
+        };
+
+        const encontrados = [];
+
+        for (const item of document.querySelectorAll(
+            ".resultado > ol > li"
+        )) {
+            const link = item.querySelector(
+                'a[href^="javascript:abreDetalhe("]'
+            );
+
+            if (!link) {
+                continue;
+            }
+
+            const nome = extrairTexto(link);
+
+            if (!nome) {
+                continue;
+            }
+
+            const copia = item.cloneNode(true);
+
+            copia.querySelectorAll("script, style").forEach(
+                elemento => elemento.remove()
+            );
+
+            copia.querySelector(
+                'a[href^="javascript:abreDetalhe("]'
+            ).remove();
+
+            encontrados.push({
+                link,
+                dados: {
+                    nome,
+                    descricao: extrairTexto(copia),
+                    acao_detalhe: link.getAttribute("href")
+                }
+            });
+        }
+
+        const esperados = __ESPERADOS__;
+        const selecionado = __SELECIONADO__;
+
+        if (
+            JSON.stringify(encontrados.map(item => item.dados)) !==
+            JSON.stringify(esperados)
+        ) {
+            throw new Error(
+                "Os resultados mudaram. Leia e confirme novamente."
+            );
+        }
+
+        const correspondentes = encontrados.filter(
+            item =>
+                JSON.stringify(item.dados) ===
+                JSON.stringify(selecionado)
+        );
+
+        if (correspondentes.length !== 1) {
+            throw new Error("O candidato não é inequívoco.");
+        }
+
+        const link = correspondentes[0].link;
+
+        if (
+            link.getClientRects().length === 0 ||
+            getComputedStyle(link).visibility !== "visible"
+        ) {
+            throw new Error("O resultado escolhido não está visível.");
+        }
+
+        link.click();
+
+        return {detalhes_acionados: true};
+    })()
+    """
+
+    script = script.replace(
+        "__ESPERADOS__",
+        json.dumps(esperados, ensure_ascii=True),
+    ).replace(
+        "__SELECIONADO__",
+        json.dumps(selecionado, ensure_ascii=True),
+    )
+
+    resultado = executar_script_busca(leitura["aba"], script)
+
+    if (
+        not isinstance(resultado, dict)
+        or resultado.get("detalhes_acionados") is not True
+    ):
+        raise RuntimeError(
+            "O acionamento dos detalhes não foi confirmado."
+        )
+
+    return resultado
+
+def conferir_detalhes_candidato(
+        
+    leitura: dict,
+    escolhido: dict,
+) -> dict:
+    """Confere a associação do painel sem abrir o currículo."""
+
+    resultados = leitura.get("resultados")
+
+    if (
+        not isinstance(resultados, list)
+        or not isinstance(escolhido, dict)
+        or escolhido not in resultados
+    ):
+        raise ValueError("O candidato não pertence à leitura confirmada.")
+
+    acao = escolhido.get("acao_detalhe")
+
+    if not isinstance(acao, str):
+        raise ValueError("O candidato não contém uma ação válida.")
+
+    identificacao = re.match(
+        r"""^javascript:abreDetalhe\(\s*(['"])([A-Za-z0-9_-]+)\1\s*(?:,|\))""",
+        acao,
+    )
+
+    if identificacao is None:
+        raise ValueError("Não foi possível identificar o candidato.")
+
+    identificador_esperado = identificacao.group(2)
+
+    atual = ler_resultados_busca(leitura["aba"])
+
+    if atual["resultados"] != resultados:
+        raise RuntimeError(
+            "Os resultados mudaram. Leia e confirme novamente."
+        )
+
+    detalhes = extrair_detalhes_busca(atual["html"])
+
+    if detalhes is None:
+        raise RuntimeError(
+            "O painel de detalhes ainda não foi reconhecido."
+        )
+
+    if detalhes["identificador_previa"] != identificador_esperado:
+        raise RuntimeError(
+            "O painel aberto não corresponde ao candidato confirmado."
+        )
+
+    return {
+        "aba": atual["aba"].copy(),
+        "html": atual["html"],
+        "candidato": escolhido.copy(),
+        "detalhes": detalhes,
+    }
+
+def acionar_abertura_curriculo(conferencia: dict) -> dict:
+    """Clica no botão do painel confirmado, sem resolver CAPTCHA."""
+
+    candidato = conferencia["candidato"]
+    detalhes = conferencia["detalhes"]
+
+    identificacao = re.match(
+        r"""^javascript:abreDetalhe\(\s*(['"])([A-Za-z0-9_-]+)\1\s*(?:,|\))""",
+        candidato["acao_detalhe"],
+    )
+
+    if (
+        identificacao is None
+        or identificacao.group(2) != detalhes["identificador_previa"]
+    ):
+        raise ValueError("A prévia não corresponde ao candidato.")
+
+    identificador_json = json.dumps(
+        detalhes["identificador_previa"],
+        ensure_ascii=True,
+    )
+
+    script = r"""
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+
+        const botoes = Array.from(
+            document.querySelectorAll(
+                '.moldal a[id="idbtnabrircurriculo"]'
+            )
+        ).filter(botao =>
+            botao.getClientRects().length > 0 &&
+            getComputedStyle(botao).visibility === "visible"
+        );
+
+        if (botoes.length !== 1) {
+            throw new Error("O botão de abertura não é inequívoco.");
+        }
+
+        const botao = botoes[0];
+        const painel = botao.closest(".moldal");
+
+        const previas = painel.querySelectorAll(
+            "iframe.iframe-modal[src]"
+        );
+
+        if (previas.length !== 1) {
+            throw new Error("A prévia não é inequívoca.");
+        }
+
+        const endereco = new URL(
+            previas[0].getAttribute("src"),
+            location.href
+        );
+
+        if (
+            !["http:", "https:"].includes(endereco.protocol) ||
+            endereco.hostname !== "buscatextual.cnpq.br" ||
+            endereco.pathname !== "/buscatextual/preview.do" ||
+            endereco.searchParams.getAll("id").length !== 1 ||
+            endereco.searchParams.get("id") !== __IDENTIFICADOR__ ||
+            endereco.searchParams.getAll("metodo").length !== 1 ||
+            endereco.searchParams.get("metodo") !== "apresentar"
+        ) {
+            throw new Error("O painel mudou desde a conferência.");
+        }
+
+        if (
+            botao.getAttribute("href") !==
+                "javascript:chamarFuncaoAbreCV()" ||
+            botao.getAttribute("aria-disabled") === "true"
+        ) {
+            throw new Error("O botão de abertura não está disponível.");
+        }
+
+        botao.click();
+
+        return {abertura_acionada: true};
+    })()
+    """.replace("__IDENTIFICADOR__", identificador_json)
+
+    resultado = executar_script_busca(conferencia["aba"], script)
+
+    if (
+        not isinstance(resultado, dict)
+        or resultado.get("abertura_acionada") is not True
+    ):
+        raise RuntimeError(
+            "O acionamento da abertura não foi confirmado."
+        )
+
+    return resultado
