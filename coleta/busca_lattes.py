@@ -495,8 +495,7 @@ def abrir_detalhes_candidato(
 
     return resultado
 
-def conferir_detalhes_candidato(
-        
+def conferir_detalhes_candidato(        
     leitura: dict,
     escolhido: dict,
 ) -> dict:

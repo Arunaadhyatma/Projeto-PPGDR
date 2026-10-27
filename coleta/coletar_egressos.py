@@ -74,7 +74,6 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
     print("=" * 70)
     print("RESUMO DA COLETA")
     print("=" * 70)
-
     for numero, curriculo in enumerate(curriculos,start=1):    
         resumo = curriculo["resumo_curriculo"]       
         situacao = ("NOVO" if curriculo["novo_cadastro"] else "JÁ CADASTRADO")
