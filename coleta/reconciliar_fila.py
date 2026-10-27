@@ -27,9 +27,15 @@ DIMENSOES = {
 def ler_csv(caminho, campos):
     with caminho.open(encoding="utf-8-sig", newline="") as arquivo:
         leitor = csv.DictReader(arquivo)
-        if not set(campos).issubset(leitor.fieldnames or []):
+        obrigatorios = set(campos)
+        if caminho.name == "formacao.csv":
+            obrigatorios.discard("ano_obtencao")  # Compatibilidade com o cabeçalho anterior.
+        if not obrigatorios.issubset(leitor.fieldnames or []):
             raise ValueError(f"Cabeçalho inválido: {caminho.name}")
         registros = list(leitor)
+    if caminho.name == "formacao.csv":
+        for registro in registros:
+            registro.setdefault("ano_obtencao", "")
     if any(None in r or any(r.get(c) is None for c in campos) for r in registros):
         raise ValueError(f"Linha incompleta: {caminho.name}")
     return registros
@@ -86,7 +92,9 @@ def conferir_salvamento(caminho, *, raiz=Path(".")):
                     raise ValueError("Dimensão inválida no pacote.")
             comparar = [c for c in campos if c not in ("id_pesquisa", "data_coleta")]
             def chave(registro):
-                return tuple("" if registro[c] is None else str(registro[c]) for c in comparar)
+                if any(c not in registro and c != "ano_obtencao" for c in comparar):
+                    raise ValueError("O pacote contém registro incompleto.")
+                return tuple("" if registro.get(c) is None else str(registro[c]) for c in comparar)
             gravados = Counter(chave(r) for r in encontrados)
             previstos = Counter(chave(r) for r in esperados)
             # Citações preservam histórico: o snapshot do pacote deve existir,

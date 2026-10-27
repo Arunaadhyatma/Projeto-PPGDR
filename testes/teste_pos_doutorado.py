@@ -84,6 +84,7 @@ class TestPosDoutorado(unittest.TestCase):
             "periodo_original": "2022 - 2024",
             "ano_inicio": 2022,
             "ano_fim": 2024,
+            "ano_obtencao": None,
             "tipo_formacao": "Pós-doutorado",
             "situacao": "Concluída",
             "curso": None,

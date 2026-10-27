@@ -16,7 +16,10 @@ from coleta.busca_lattes import (
 )
 from coleta.curriculo_lote import aguardar_curriculo_confirmado
 from coleta.fechar_curriculo import fechar_aba_extraida
-from coleta.selecao_resultado import confirmar_candidato, confirmar_resumo_candidato, validar_formacao_automatica
+from coleta.selecao_resultado import (
+    confirmar_candidato, confirmar_resumo_candidato,
+    validar_formacao_automatica, DivergenciaFormacaoError,
+)
 from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.espera_resultados import aguardar_resultados
@@ -77,12 +80,14 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None) -> dict 
     nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
     decisao = leitura.get("selecao_automatica")
     if decisao:
-        validar_formacao_automatica(curriculo, decisao["criterios"])
+        confirmacao_formacao = validar_formacao_automatica(curriculo, decisao["criterios"])
         curriculo = {**curriculo, "selecao_automatica": {
             "motivo": decisao["motivo"], "criterios": decisao["criterios"],
             "formacao_confirmada_no_curriculo": True,
+            **confirmacao_formacao,
         }}
         print("Formação do currículo confirmou o cruzamento com a fila.")
+        print(f"Ano conferido: {confirmacao_formacao['ano_utilizado']} — {confirmacao_formacao['campo_ano_utilizado']}.")
     try:
         fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
         print("Aba do currículo encerrada. Extração e HTML preservados em memória.")
@@ -160,6 +165,8 @@ def main(argv=None) -> int:
         return 130
     except Exception as erro:
         print(f"\nOperação interrompida: {type(erro).__name__}.")
+        if isinstance(erro, DivergenciaFormacaoError):
+            print(str(erro))
         print("Confira a última etapa e a página no Brave antes de repetir.")
         print("Nenhuma ação será repetida automaticamente.")
         print("Nenhum cadastro ou CSV analítico foi gravado.")

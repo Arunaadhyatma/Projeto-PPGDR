@@ -62,19 +62,39 @@ def avaliar_correspondencias(resultados: list[dict], egresso: dict, *, busca_com
     }
 
 
-def validar_formacao_automatica(curriculo: dict, criterios: dict) -> None:
+class DivergenciaFormacaoError(RuntimeError):
+    """Divergência controlada, sem nomes ou identificadores na mensagem."""
+
+
+def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
     """Bloqueia a seleção automática se a formação extraída não a confirmar."""
+    anos_comparados = []
     for formacao in curriculo.get("formacao", []):
         if (
-            formacao.get("ano_fim") == criterios["ano_conclusao"]
-            and _normalizar_correspondencia(formacao.get("tipo_formacao") or "")
+            _normalizar_correspondencia(formacao.get("tipo_formacao") or "")
                 == _normalizar_correspondencia(criterios["nivel_formacao"])
             and _normalizar_correspondencia(formacao.get("curso") or "") == "desenvolvimento regional"
             and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
             and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
         ):
-            return
-    raise RuntimeError("A formação do currículo não confirmou o cruzamento automático. Confira a aba aberta; salvamento bloqueado para este candidato.")
+            campo = "ano_obtencao" if formacao.get("ano_obtencao") is not None else "ano_fim"
+            ano = formacao.get(campo)
+            if isinstance(ano, int) and not isinstance(ano, bool):
+                anos_comparados.append(f"{ano} ({campo})")
+                if ano == criterios["ano_conclusao"]:
+                    return {"campo_ano_utilizado": campo, "ano_utilizado": ano,
+                            "ano_fim_periodo": formacao.get("ano_fim")}
+            else:
+                anos_comparados.append(f"ausente ou inválido ({campo})")
+    detalhe = (
+        f"Ano esperado na fila: {criterios['ano_conclusao']}. Valores conferidos: {', '.join(anos_comparados)}."
+        if anos_comparados else
+        "Nenhuma formação concluída corresponde ao nível, ao curso e à FURB esperados."
+    )
+    raise DivergenciaFormacaoError(
+        "A formação do currículo não confirmou o cruzamento automático. " + detalhe
+        + " Confira a aba aberta; salvamento bloqueado para este candidato."
+    )
 
 
 def confirmar_candidato(

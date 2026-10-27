@@ -6,6 +6,7 @@ from pathlib import Path
 
 from coleta.busca_assistida import executar_busca_assistida
 from coleta.fila_coleta import selecionar_lote
+from coleta.selecao_resultado import DivergenciaFormacaoError
 from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
 from coleta.pacote_validacao import preparar_pacote_validacao
@@ -81,6 +82,9 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             registro["estado"] = "nao_concluido"
             contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
             print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
+            if isinstance(erro, DivergenciaFormacaoError):
+                print(str(erro))
+                contexto["detalhe_interrupcao"] = str(erro)
             if isinstance(erro, NovaConsultaError):
                 print(f"Retorno à busca: {erro}")
             break

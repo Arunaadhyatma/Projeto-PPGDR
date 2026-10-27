@@ -66,8 +66,11 @@ def _extrair_instituicao(texto: str) -> str | None:
     """
 
     match = re.search(
-        r"\)\s*-\s*([^,.]+)",
-        texto
+        # Esta vírgula integra o nome do Instituto Federal; uma vírgula
+        # posterior continua delimitando o financiador, quando informado.
+        r"\)\s*-\s*(Instituto Federal de Educação,\s*Ciência e Tecnologia[^,.]*|[^,.]+)",
+        texto,
+        flags=re.IGNORECASE,
     )
 
     return match.group(1).strip() if match else None

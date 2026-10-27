@@ -1,3 +1,5 @@
+import re
+
 from bs4 import BeautifulSoup
 
 
@@ -89,11 +91,24 @@ def extrair_formacao(html: str) -> list[dict]:
                 None,
             )
 
+            anos_obtencao = set()
+            for linha in linhas[2:]:
+                obtencao = re.search(
+                    r"(?:^|,\s*)Ano de Obtenção:\s*((?:19|20)\d{2})\.?\s*$",
+                    linha,
+                    flags=re.IGNORECASE,
+                )
+                if obtencao:
+                    anos_obtencao.add(int(obtencao.group(1)))
+            if len(anos_obtencao) > 1:
+                raise ValueError("O registro contém anos de obtenção conflitantes.")
+
             registros.append({
                 "periodo_original": periodo,
                 "descricao_formacao": descricao_formacao,
                 "instituicao_original": instituicao_original,
                 "informacao_interrupcao": informacao_interrupcao,
+                "ano_obtencao": next(iter(anos_obtencao), None),
             })
 
     return registros

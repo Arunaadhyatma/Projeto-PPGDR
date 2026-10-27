@@ -34,6 +34,7 @@ CAMPOS_FORMACAO = [
     "periodo_original",
     "ano_inicio",
     "ano_fim",
+    "ano_obtencao",
     "tipo_formacao",
     "situacao",
     "curso",

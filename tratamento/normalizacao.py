@@ -160,6 +160,7 @@ def normalizar_formacao(registro: dict) -> dict:
         "periodo_original": periodo_original,
         "ano_inicio": periodo["ano_inicio"],
         "ano_fim": periodo["ano_fim"],
+        "ano_obtencao": registro.get("ano_obtencao"),
 
         "tipo_formacao": identificar_tipo_formacao(descricao),
         "situacao": identificar_situacao(descricao, periodo_original),
