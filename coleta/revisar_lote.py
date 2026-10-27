@@ -6,6 +6,7 @@ from uuid import uuid4
 from coleta.coletar_egressos import (preparar_curriculos, mostrar_resumo, salvar_curriculos)
 from coleta.validacao import (registrar_parecer, verificar_liberacao)
 from coleta.limpeza_validacao import descartar_lote
+from coleta.persistencia_fila import preparar_atualizacao_filas, gravar_atualizacao_filas
 
 
 def revisar_lote(caminho: Path, hash_revisado: str) -> None:
@@ -113,9 +114,17 @@ def revisar_lote(caminho: Path, hash_revisado: str) -> None:
 
     curriculos = [item["dados"] for item in itens]
     preparados = preparar_curriculos(curriculos)
+    plano_filas = preparar_atualizacao_filas(curriculos, preparados)
 
     mostrar_resumo(preparados)
     salvar_curriculos(preparados)
+
+    try:
+        gravar_atualizacao_filas(plano_filas)
+    except Exception:
+        print("Os CSVs foram salvos, mas a atualização da fila falhou.")
+        print("Não repita o salvamento: será necessário reconciliar o progresso da fila.")
+        raise
 
     print("Coleta salva com sucesso.")
 

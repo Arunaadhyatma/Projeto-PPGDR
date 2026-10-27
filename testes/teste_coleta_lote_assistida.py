@@ -105,6 +105,14 @@ class TestColetaLoteAssistida(unittest.TestCase):
             self.assertIsNone(fluxo.executar_lote([]))
             busca.assert_not_called()
 
+    def test_fechamento_nao_confirmado_preserva_extracao_e_nao_busca_proxima(self):
+        curriculo = {**self.curriculo(1), '_fechamento_pendente': True}
+        pacote = self.executar([curriculo])
+        self.assertEqual(len(pacote['conteudo']['curriculos']), 1)
+        self.assertNotIn('_fechamento_pendente', pacote['conteudo']['curriculos'][0]['dados'])
+        self.assertEqual(pacote['conteudo']['contexto_lote']['motivo_interrupcao'],
+                         'fechamento_da_aba_nao_confirmado')
+
 
 if __name__ == "__main__":
     unittest.main()

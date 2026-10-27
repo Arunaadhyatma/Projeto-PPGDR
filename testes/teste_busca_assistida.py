@@ -16,6 +16,7 @@ class TestBuscaAssistida(unittest.TestCase):
             "conferir_detalhes_candidato", "capturar_ids_curriculos",
             "acionar_abertura_curriculo", "localizar_nova_aba_curriculo",
             "extrair_curriculo_confirmado",
+            "fechar_aba_extraida",
         )
         self.mocks = {nome: Mock() for nome in nomes}
         substituicao = patch.multiple(fluxo, **self.mocks)
@@ -50,6 +51,7 @@ class TestBuscaAssistida(unittest.TestCase):
             "acionar_abertura_curriculo",
             "localizar_nova_aba_curriculo",
             "extrair_curriculo_confirmado",
+            "fechar_aba_extraida",
         ):
             ordem.attach_mock(self.mocks[nome], nome)
 
@@ -67,6 +69,7 @@ class TestBuscaAssistida(unittest.TestCase):
             call.acionar_abertura_curriculo(self.conferencia),
             call.localizar_nova_aba_curriculo(self.ids),
             call.extrair_curriculo_confirmado(self.nova, self.escolhido),
+            call.fechar_aba_extraida(self.nova, self.ids, self.curriculo),
         ])
 
     def test_cancelamento_na_primeira_pausa_nao_abre_detalhes(self):
@@ -111,6 +114,17 @@ class TestBuscaAssistida(unittest.TestCase):
         with self.assertRaises(ValueError):
             fluxo.executar_busca_assistida("   ")
         self.mocks["localizar_aba_busca"].assert_not_called()
+
+    def test_falha_na_extracao_nao_fecha_aba(self):
+        self.mocks['extrair_curriculo_confirmado'].side_effect = RuntimeError('Falha fictícia')
+        with self.assertRaises(RuntimeError):self.executar()
+        self.mocks['fechar_aba_extraida'].assert_not_called()
+
+    def test_falha_no_fechamento_preserva_dados_e_sinaliza_interrupcao(self):
+        self.mocks['fechar_aba_extraida'].side_effect = RuntimeError('Falha fictícia')
+        resultado = self.executar()
+        self.assertEqual(resultado['resumo_curriculo'], self.curriculo['resumo_curriculo'])
+        self.assertTrue(resultado['_fechamento_pendente'])
 
 
 if __name__ == "__main__":

@@ -40,8 +40,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             preparar_nova_consulta()
             if not aguardar_usuario(
                 "A busca simples está pronta; o retorno por Nova consulta é automático. "
-                "Feche apenas a aba de currículo aberta nesta sequência anterior, "
-                "para que o próximo currículo abra em uma nova aba."
+                "A aba do currículo será fechada automaticamente após a extração."
             ):
                 registro["estado"] = "nao_concluido"
                 contexto["motivo_interrupcao"] = "cancelado_antes_da_busca"
@@ -64,6 +63,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             if curriculo["id_lattes"] in ids_extraidos:
                 raise ValueError("O mesmo currículo foi selecionado duas vezes no lote.")
             curriculo = deepcopy(curriculo)
+            fechamento_pendente = curriculo.pop("_fechamento_pendente", False)
             curriculo["origem_fila"] = {
                 chave: item[chave] for chave in (
                     "id_fila", "nivel_formacao", "ano_defesa_informado"
@@ -73,6 +73,11 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             ids_extraidos.add(curriculo["id_lattes"])
             registro["estado"] = "extraido"
             registro["referencia"] = f"curriculo_{len(curriculos):03d}"
+            if fechamento_pendente:
+                registro["aviso"] = "fechamento_da_aba_nao_confirmado"
+                contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
+                print("Lote interrompido antes da próxima busca. Confira a aba no Brave.")
+                break
         except (KeyboardInterrupt, EOFError):
             registro["estado"] = "nao_concluido"
             contexto["motivo_interrupcao"] = "interrompido_pelo_usuario"

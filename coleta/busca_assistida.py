@@ -16,7 +16,9 @@ from coleta.busca_lattes import (
     acionar_abertura_curriculo,
 )
 from coleta.curriculo_lote import extrair_curriculo_confirmado
+from coleta.fechar_curriculo import fechar_aba_extraida
 from coleta.selecao_resultado import confirmar_candidato
+from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
 
 
@@ -59,7 +61,7 @@ def executar_busca_assistida(nome: str) -> dict | None:
 
     print("2/5 — Lendo os resultados atuais.")
     leitura = localizar_resultados_busca()
-    escolhido = confirmar_candidato(leitura, nome)
+    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato)
 
     if escolhido is None:
         return None
@@ -92,7 +94,14 @@ def executar_busca_assistida(nome: str) -> dict | None:
         )
 
     print("5/5 — Conferindo o nome e extraindo somente a nova aba.")
-    return extrair_curriculo_confirmado(nova_aba, escolhido)
+    curriculo = extrair_curriculo_confirmado(nova_aba, escolhido)
+    try:
+        fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
+        print("Aba do currículo encerrada. Extração e HTML preservados em memória.")
+    except (Exception, KeyboardInterrupt):
+        print("O fechamento da aba não foi confirmado. A extração foi preservada.")
+        curriculo = {**curriculo, "_fechamento_pendente": True}
+    return curriculo
 
 
 def main(argv=None) -> int:

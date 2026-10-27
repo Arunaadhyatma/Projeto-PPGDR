@@ -8,7 +8,8 @@ def confirmar_candidato(
     """
     Apresenta candidatos e devolve uma cópia do escolhido.
 
-    Não abre páginas nem modifica a leitura ou a fila.
+    Não abre páginas nem modifica a leitura ou a fila. Com paginação,
+    pode devolver uma solicitação com a chave pagina_destino.
     """
 
     resultados = leitura.get("resultados")
@@ -18,6 +19,15 @@ def confirmar_candidato(
 
     print()
     print(f"Nome pesquisado: {nome_pesquisado}")
+    paginacao = leitura.get("paginacao", {})
+    atual = paginacao.get("pagina_atual")
+    disponiveis = {p["numero"] for p in paginacao.get("paginas", [])}
+    destinos = {}
+    if atual is not None:
+        print(f"Página atual: {atual}")
+        for comando, deslocamento in (("p", 1), ("a", -1)):
+            if atual + deslocamento in disponiveis:
+                destinos[comando] = atual + deslocamento
 
     if not resultados:
         print("Nenhum candidato disponível nesta leitura.")
@@ -31,9 +41,15 @@ def confirmar_candidato(
     print()
     print("Confira nome, formação e instituição antes de escolher.")
     print("0 - Não selecionar nenhum candidato")
+    if "p" in destinos:
+        print("P - Próxima página")
+    if "a" in destinos:
+        print("A - Página anterior")
 
     while True:
         resposta = input("Número do candidato: ").strip()
+        if resposta.lower() in destinos:
+            return {"pagina_destino": destinos[resposta.lower()]}
 
         try:
             numero = int(resposta)
