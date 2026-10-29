@@ -44,18 +44,39 @@ def aguardar_usuario(mensagem: str) -> bool:
         print("Pressione apenas Enter ou digite C.")
 
 
-def executar_busca_assistida(nome: str, *, egresso: dict | None = None) -> dict | None:
+class PreparacaoBuscaError(RuntimeError):
+    """Diagnóstico da etapa de busca, sem expor dados do navegador."""
+
+
+def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
+                            aba_busca: dict | None = None) -> dict | None:
     """Mantem as referencias da busca ate a extracao em memoria."""
 
     if not isinstance(nome, str) or not nome.strip():
         raise ValueError("Informe um nome para pesquisar.")
 
     nome = " ".join(nome.split())
+    if aba_busca is not None and not isinstance(aba_busca, dict):
+        raise ValueError("A aba de busca deve ser um dicionário.")
 
     print("1/5 — Preenchendo e acionando a busca por nome.")
-    aba = localizar_aba_busca()
-    preencher_nome_busca(aba, nome)
-    acionar_busca(aba, nome)
+    try:
+        aba = localizar_aba_busca() if aba_busca is None else aba_busca
+        # O preenchimento confere o domínio e os controles no DOM atual.
+        preencher_nome_busca(aba, nome)
+    except Exception as erro:
+        raise PreparacaoBuscaError(
+            "Falha ao preparar ou preencher o formulário. A pesquisa não foi acionada. "
+            f"Tipo da falha: {type(erro).__name__}. Confira a busca simples no Brave."
+        ) from erro
+    try:
+        acionar_busca(aba, nome)
+    except Exception as erro:
+        raise PreparacaoBuscaError(
+            "Não foi possível confirmar o acionamento da pesquisa. "
+            "Confira o Brave antes de repetir; o clique não será repetido automaticamente. "
+            f"Tipo da falha: {type(erro).__name__}."
+        ) from erro
 
     print("2/5 — Aguardando os resultados da consulta.")
     leitura = aguardar_resultados(nome)
@@ -165,7 +186,7 @@ def main(argv=None) -> int:
         return 130
     except Exception as erro:
         print(f"\nOperação interrompida: {type(erro).__name__}.")
-        if isinstance(erro, DivergenciaFormacaoError):
+        if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError)):
             print(str(erro))
         print("Confira a última etapa e a página no Brave antes de repetir.")
         print("Nenhuma ação será repetida automaticamente.")

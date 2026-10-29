@@ -49,6 +49,30 @@ def _extrair_curso(texto: str) -> str | None:
     Extrai o curso vinculado à orientação.
     """
 
+    # Neste formato o Lattes declara o curso sem um nível padronizado.
+    # Exige o cabeçalho após o ano e o separador da instituição, evitando
+    # interpretar parênteses do título como curso. Usa a última ocorrência.
+    cabecalho_outras = (
+        r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
+        r"Orientação de outra natureza\."
+    )
+    outras = list(re.finditer(
+        cabecalho_outras + r"\s*\(([^()]+)\)\s*-\s*\S",
+        texto,
+        flags=re.IGNORECASE,
+    ))
+    if outras:
+        curso = outras[-1].group(1).strip()
+        curso = re.sub(
+            r"^(?:Mestrado(?: Profissional)?|Doutorado|Graduação|Graduando|"
+            r"Aperfeiçoamento/Especialização|Especialização)\s+em\s+",
+            "", curso, flags=re.IGNORECASE,
+        ).strip()
+        return curso or None
+
+    if re.search(cabecalho_outras, texto, flags=re.IGNORECASE):
+        return None
+
     match = re.search(
         r"\((?:Mestrado(?: Profissional)?|Doutorado|Graduação|Graduando|"
         r"Aperfeiçoamento/Especialização|Especialização)"
@@ -65,15 +89,37 @@ def _extrair_instituicao(texto: str) -> str | None:
     Extrai a instituição onde ocorreu a orientação.
     """
 
-    match = re.search(
+    # O título pode conter ")-". A instituição só é procurada na parte
+    # estruturada que começa após ano, folhas opcionais e tipo da orientação.
+    marcadores = list(re.finditer(
+        r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
+        r"(?=Dissertação\b|Tese\b|Trabalho\b|Iniciação\b|Monografia\b|Supervisão\b|Orientação\b)",
+        texto,
+        flags=re.IGNORECASE,
+    ))
+    if not marcadores:
+        return None
+    trecho = texto[marcadores[-1].end():]
+    separador = re.search(r"\)\s*-\s*", trecho)
+    if separador:
+        instituicao = trecho[separador.end():]
+    else:
+        # Formatos observados sem curso entre parênteses.
+        direto = re.match(r"(?:Monografia|Iniciação Científica)\.?\s*-\s*", trecho,
+                          flags=re.IGNORECASE)
+        if direto is None:
+            return None
+        instituicao = trecho[direto.end():]
+
+    match = re.match(
         # Esta vírgula integra o nome do Instituto Federal; uma vírgula
         # posterior continua delimitando o financiador, quando informado.
-        r"\)\s*-\s*(Instituto Federal de Educação,\s*Ciência e Tecnologia[^,.]*|[^,.]+)",
-        texto,
+        r"(Instituto Federal de Educação,\s*Ciência e Tecnologia[^,.]*|[^,.]+)",
+        instituicao,
         flags=re.IGNORECASE,
     )
 
-    return match.group(1).strip() if match else None
+    return (match.group(1).strip() or None) if match else None
 
 
 def _extrair_papel(texto: str) -> str | None:

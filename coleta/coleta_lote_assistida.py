@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from coleta.busca_assistida import executar_busca_assistida
+from coleta.busca_assistida import executar_busca_assistida, PreparacaoBuscaError
 from coleta.fila_coleta import selecionar_lote
 from coleta.selecao_resultado import DivergenciaFormacaoError
 from coleta.menu_lotes import escolher_lote
@@ -38,10 +38,10 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         registro = contexto["selecionados"][numero]
         print(f"\nCandidato {numero + 1}/{len(lote)}: {item['nome_busca']}")
         try:
-            preparar_nova_consulta()
+            aba_busca = preparar_nova_consulta()
             print("Busca simples pronta. Iniciando a próxima pesquisa automaticamente.")
             print("Para interromper o lote, pressione Ctrl+C.")
-            curriculo = executar_busca_assistida(item["nome_busca"], egresso=item)
+            curriculo = executar_busca_assistida(item["nome_busca"], egresso=item, aba_busca=aba_busca)
             if curriculo is None:
                 registro["estado"] = "nao_concluido"
                 print("Nenhum currículo foi extraído para esta pessoa.")
@@ -82,7 +82,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             registro["estado"] = "nao_concluido"
             contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
             print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
-            if isinstance(erro, DivergenciaFormacaoError):
+            if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError)):
                 print(str(erro))
                 contexto["detalhe_interrupcao"] = str(erro)
             if isinstance(erro, NovaConsultaError):

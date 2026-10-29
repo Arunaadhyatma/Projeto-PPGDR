@@ -61,6 +61,12 @@ def identificar_tipo_formacao(texto: str) -> str | None:
     if "ensino médio" in texto_lower or "ensino medio" in texto_lower:
         return "Ensino Médio"
 
+    if texto_lower.startswith("aperfeiçoamento em "):
+        return "Aperfeiçoamento"
+
+    if texto_lower.startswith("ensino fundamental"):
+        return "Ensino Fundamental"
+
     return None
 
 def identificar_situacao(texto: str, periodo_original: str) -> str | None:
@@ -124,14 +130,22 @@ def extrair_curso(texto: str) -> str | None:
         r"Graduação interrompida em \d{4} em (.+?)\.",
         r"Graduação em (.+?)\.",
         r"Curso técnico/profissionalizante em andamento em (.+?)\.",
+        r"Curso técnico/profissionalizante em (.+?)\.",
         r"Mestrado em andamento em (.+?)\.",
         r"Mestrado em (.+?)\.",
         r"Doutorado em (.+?)\.",
         r"Especialização em (.+?)\.",
+        r"Aperfeiçoamento em (.+?)\.",
     ]
 
     for padrao in padroes:
-        match = re.search(padrao, texto, flags=re.IGNORECASE)
+        # O ponto só termina o nome ao final da descrição ou antes do
+        # complemento de carga horária. Abreviações internas são preservadas.
+        match = re.search(
+            padrao + r"(?=\s*(?:$|\(Carga horária:))",
+            texto,
+            flags=re.IGNORECASE,
+        )
 
         if match:
             return match.group(1).strip()

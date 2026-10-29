@@ -2,6 +2,53 @@
 
 import re
 from copy import deepcopy
+from datetime import date
+
+
+def marcar_nao_localizados(
+    fila: dict, ids_fila: list[str], *, data_busca: str, observacao: str,
+) -> dict:
+    """Registra decisão humana de busca, sem inferir inexistência de currículo.
+
+    Não grava arquivos. A data é a da busca informada pelo usuário.
+    """
+    if not isinstance(fila, dict) or not isinstance(fila.get("candidatos"), list):
+        raise ValueError("A fila deve conter uma lista de candidatos.")
+    if not isinstance(data_busca, str):
+        raise ValueError("Informe a data da busca no formato AAAA-MM-DD.")
+    try:
+        data = date.fromisoformat(data_busca)
+    except ValueError:
+        raise ValueError("Informe uma data válida no formato AAAA-MM-DD.") from None
+    if data.isoformat() != data_busca or data > date.today():
+        raise ValueError("A data deve estar no formato AAAA-MM-DD e não pode ser futura.")
+    if not isinstance(observacao, str) or not observacao.strip():
+        raise ValueError("Descreva a busca realizada.")
+    if (not isinstance(ids_fila, list) or not ids_fila
+            or any(not isinstance(x, str) or not x.strip() for x in ids_fila)
+            or len(set(ids_fila)) != len(ids_fila)):
+        raise ValueError("Informe identificadores de fila válidos, sem repetições.")
+    atualizada = deepcopy(fila)
+    indice = {}
+    for candidato in atualizada["candidatos"]:
+        if not isinstance(candidato, dict):
+            raise ValueError("Candidato inválido na fila.")
+        chave = candidato.get("id_fila")
+        if not isinstance(chave, str) or not chave.strip() or chave in indice:
+            raise ValueError("Identificador ausente ou repetido na fila.")
+        indice[chave] = candidato
+    for chave in ids_fila:
+        candidato = indice.get(chave)
+        if candidato is None:
+            raise ValueError("Identificador não encontrado na fila.")
+        if candidato.get("status_coleta") != "pendente" or candidato.get("id_pesquisa") is not None:
+            raise ValueError("Somente candidatos pendentes e sem coleta associada podem ser marcados.")
+        candidato["status_coleta"] = "nao_localizado"
+        candidato["busca_sem_curriculo"] = {
+            "data_busca": data_busca,
+            "observacao": observacao.strip(),
+        }
+    return atualizada
 
 
 def marcar_coletados(fila: dict, confirmacoes: list[dict]) -> dict:
