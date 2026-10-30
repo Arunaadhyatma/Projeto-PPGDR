@@ -118,7 +118,7 @@ def busca_completa_em_uma_pagina(leitura, nome):
     return estado["quantidade"] == 1 and "Resultado de 1 - 1 de 1 encontrado" in texto
 
 
-def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None):
+def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None, conferir_previa=None):
     if egresso is not None and normalizar_nome(egresso.get("nome_busca", "")) != normalizar_nome(nome):
         raise ValueError("A consulta não corresponde ao nome da fila.")
     if "html" in leitura:
@@ -127,13 +127,13 @@ def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None):
         varias_paginas = (estado is not None and paginacao["paginas"]
                           and paginacao["total_resultados"]
                           and paginacao["total_resultados"] > estado["quantidade"])
-        lista_completa = (len(leitura["resultados"]) > 1
+        lista_completa = ((len(leitura["resultados"]) > 1 or conferir_previa is not None)
                          and busca_completa_em_uma_pagina(leitura, nome))
         if varias_paginas or lista_completa:
             from coleta.procurar_candidato import procurar_candidato
             return procurar_candidato(leitura, nome,
                 navegar=lambda atual, destino: navegar_pagina(atual, destino, timeout=60),
-                selecionar=selecionar, egresso=egresso)
+                selecionar=selecionar, egresso=egresso, conferir_previa=conferir_previa)
     while True:
         # Leituras antigas sem HTML continuam compatíveis com a seleção simples.
         if "html" in leitura:

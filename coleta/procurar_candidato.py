@@ -43,7 +43,7 @@ def _ir(leitura, destino, navegar):
         leitura = navegar(leitura, proxima)
 
 
-def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None):
+def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conferir_previa=None):
     leitura = _ir(leitura, 1, navegar)
     positivos, exatos = [], []
     total, quantidade, pagina = None, None, 1
@@ -53,12 +53,15 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None):
         atual = p["pagina_atual"]
         if atual is None and not p["paginas"]:
             atual = 1
-        if estado is None or atual != pagina or not p["total_resultados"]:
+        total_atual = p["total_resultados"]
+        if total_atual is None and estado and estado["quantidade"] == 1 and not p["paginas"]:
+            total_atual = 1  # Resumo singular explícito, já conferido.
+        if estado is None or atual != pagina or not total_atual:
             raise EstadoColetaError("Não foi possível confirmar a página e a consulta durante a varredura.")
         if total is None:
-            total = p["total_resultados"]
+            total = total_atual
             quantidade = next((x["quantidade"] for x in p["paginas"]), estado["quantidade"])
-        if p["total_resultados"] != total:
+        if total_atual != total:
             raise EstadoColetaError("O total de resultados mudou durante a busca. Confira antes de repetir.")
         final = (total + quantidade - 1) // quantidade
         print(f"Conferindo descrições: página {pagina}/{final}, {len(leitura['resultados'])} candidatos.")
@@ -67,7 +70,15 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None):
                 continue
             item = (pagina, deepcopy(candidato))
             exatos.append(item)
-            if descricao_compativel(candidato, nome):
+            compativel = descricao_compativel(candidato, nome)
+            if not compativel and conferir_previa is not None:
+                print(f"Mestrado não explícito na descrição. Conferindo o pré-resumo de {candidato['nome']}...")
+                compativel = conferir_previa(leitura, deepcopy(candidato))
+                if type(compativel) is not bool:
+                    raise EstadoColetaError("A conferência do pré-resumo não retornou um resultado válido.")
+                print("Mestrado em Desenvolvimento Regional na FURB mencionado no pré-resumo."
+                      if compativel else "Pré-resumo sem menção explícita à formação procurada.")
+            if compativel:
                 positivos.append(item)
         if pagina == final:
             break
@@ -81,6 +92,9 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None):
     if len(positivos) == 1:
         alvo, candidato = positivos[0]
         print("Correspondência única de nome, mestrado, Desenvolvimento Regional e FURB. Conferindo no currículo completo.")
+    elif len(exatos) == 1 and conferir_previa is not None:
+        alvo, candidato = exatos[0]
+        print("Nome exato único; a ausência no pré-resumo não descarta o mestrado. Confira o currículo completo.")
     else:
         opcoes = positivos or exatos
         print("Mais de uma correspondência ou formação não explícita nas descrições. Escolha para conferir o currículo completo.")
@@ -93,11 +107,11 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None):
         alvo, candidato = opcoes[apresentados.index(escolhido)]
     leitura = _ir(leitura, alvo, navegar)
     if (conferir_resultados_carregados(leitura, nome) is None or candidato not in leitura["resultados"]
-            or extrair_paginacao_busca(leitura["html"])["total_resultados"] != total):
+            or (extrair_paginacao_busca(leitura["html"])["total_resultados"] or 1) != total):
         raise EstadoColetaError("Os resultados mudaram antes da escolha; candidato não aberto.")
     if len(positivos) == 1 and egresso is not None:
         leitura = {**leitura, "selecao_automatica": {
-            "estado": "automatico", "motivo": "Correspondência única após conferir todas as páginas.",
+            "estado": "automatico", "motivo": "Correspondência única após conferir as páginas e os pré-resumos necessários.",
             "candidato": deepcopy(candidato), "criterios": {
                 "nome": nome, "nivel_formacao": egresso["nivel_formacao"],
                 "curso": "Desenvolvimento Regional", "instituicao": "FURB",

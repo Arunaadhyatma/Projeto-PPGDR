@@ -25,6 +25,7 @@ from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.espera_resultados import aguardar_resultados, SemResultadosError
 from coleta.estado_pagina import EstadoColetaError
 from coleta.procurar_candidato import SemCorrespondenciaError
+from coleta.previa_candidato import inspecionar_previa
 from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 
 
@@ -89,7 +90,8 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     if (isinstance(estado, dict) and type(estado.get("quantidade")) is int
             and estado["quantidade"] == 0 and leitura.get("resultados") == []):
         raise SemResultadosError("Nenhum candidato encontrado nesta consulta concluída.")
-    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, egresso=egresso)
+    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato,
+                                                egresso=egresso, conferir_previa=inspecionar_previa)
 
     if escolhido is None:
         return None

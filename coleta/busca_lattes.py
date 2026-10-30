@@ -636,7 +636,7 @@ def aguardar_detalhes_candidato(leitura: dict, escolhido: dict, *, timeout=60) -
     raise RuntimeError("O painel não ficou pronto no prazo. Confira o Brave; o clique não foi repetido.")
 
 
-def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferir=False) -> dict:
+def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferir=False, ler_resumo=False) -> dict:
     """Reutiliza a conferência da prévia; só clica quando solicitado."""
 
     candidato = conferencia["candidato"]
@@ -738,7 +738,14 @@ def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferi
             typeof previas[0].contentWindow.abreCV !== "function") {
             return {previa_carregando: true};
         }
-        if (__SOMENTE_CONFERIR__) return {previa_pronta: true};
+        if (__SOMENTE_CONFERIR__) {
+            if (__LER_RESUMO__) {
+                const texto = documentoPrevia.body ? documentoPrevia.body.innerText : '';
+                if (!texto || !texto.trim()) return {previa_carregando: true};
+                return {previa_pronta: true, texto_previa: texto.replace(/\s+/g, ' ').trim()};
+            }
+            return {previa_pronta: true};
+        }
         botao.scrollIntoView({block: 'center', inline: 'nearest'});
         const retangulo = botao.getBoundingClientRect();
         const x = retangulo.left + retangulo.width / 2;
@@ -751,7 +758,7 @@ def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferi
     })()
     """.replace("__IDENTIFICADOR__", identificador_json).replace(
         "__SOMENTE_CONFERIR__", "true" if somente_conferir else "false"
-    )
+    ).replace("__LER_RESUMO__", "true" if ler_resumo else "false")
 
     print("Conferindo o carregamento da prévia antes de solicitar a abertura...")
     limite = time.monotonic() + timeout
@@ -785,6 +792,16 @@ def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferi
 
 def aguardar_previa_candidato(conferencia: dict, *, timeout=60) -> dict:
     return _operar_abertura_curriculo(conferencia, timeout=timeout, somente_conferir=True)
+
+
+def ler_resumo_previa(conferencia: dict, *, timeout=60) -> str:
+    """Lê só o texto visível da prévia cuja identidade já foi conferida."""
+    resultado = _operar_abertura_curriculo(conferencia, timeout=timeout,
+                                         somente_conferir=True, ler_resumo=True)
+    texto = resultado.get("texto_previa")
+    if not isinstance(texto, str) or not texto.strip():
+        raise RuntimeError("O texto do pré-resumo não ficou disponível para conferência.")
+    return texto
 
 
 def acionar_abertura_curriculo(conferencia: dict, *, timeout=60) -> dict:
