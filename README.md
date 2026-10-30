@@ -373,3 +373,26 @@ preserva a fonte sem inventar instituição ou exigir reconstrução manual pelo
 Na conferência da formação, o complemento `- Capes 5` (ou a anotação de avaliação entre parênteses) não muda a identificação do curso Desenvolvimento Regional. O texto integral do curso continua preservado nos dados. A variante institucional `Fundação Universidade Regional de Blumenau - FURB` também é reconhecida. Curso ausente continua ausente: menções ao mestrado no pré-resumo não preenchem o curso da formação por suposição.
 
 O resumo do próprio currículo pode confirmar o curso quando a seção acadêmica declara apenas “Mestrado.”: exige-se declaração explícita de Desenvolvimento Regional e FURB no resumo e um único mestrado concluído na FURB sem curso informado. O registro acadêmico original permanece intacto; `evidencia_populacao` registra a referência da formação, a fonte `resumo_curriculo` e as menções utilizadas. Isso também reconhece o formato “Mestrado em Desenvolvimento Regional, FURB (2005)” no pré-resumo. Resumo sozinho, formação interrompida, outra instituição, curso explicitamente diferente ou associação ambígua não autorizam inclusão automática. Os anos permanecem separados.
+
+Em Prêmios e títulos, uma lista final explícita de siglas institucionais separadas por vírgula é preservada integralmente em `instituicao_concedente`. O campo continua textual; a coleta não escolhe apenas a última instituição nem interpreta siglas de cursos, como TCC, como concedentes.
+
+# Adendo: evidências de formação não confirmada
+
+Quando a formação extraída não confirma a população da pesquisa, a coleta preserva os dados, o mesmo HTML e o motivo em `contexto_lote.selecionados[].evidencia_revisao`. A origem da fila acompanha essa evidência. O currículo permanece fora de `curriculos`, dos CSVs e do cadastro de identificadores.
+
+A coleta continua depois de confirmar o fechamento da aba. Se esse fechamento falhar, conserva a evidência e interrompe antes da próxima pesquisa. Mesmo um lote sem currículos aprováveis gera um pacote pendente quando contém HTML de candidatos excluídos; esse pacote continua bloqueado de aprovação e salvamento.
+
+Depois de corrigir o extrator, reprocese o pacote preservado:
+
+```powershell
+.\.venv\Scripts\python.exe -m coleta.reprocessar_pacote "dados\validacao\lote_EXEMPLO.json"
+```
+
+O reprocessamento usa apenas o HTML preservado e gera outro pacote pendente. Confere identidade e origem, promove somente os candidatos que agora passam pelo critério de população, mantém os demais como evidências e reconstrói referências e contagens. O pacote original permanece intacto. Ano de egresso, período e Ano de Obtenção continuam separados.
+
+A conferência anterior à aprovação também reextrai as evidências excluídas. Se alguma delas agora confirmar a formação, exige reprocessamento antes da aprovação. Evidências verdadeiramente fora da população nunca entram na lista a persistir.
+
+Rascunhos reconhecem pacotes sem aprováveis apenas quando a seleção e as evidências são consistentes. Recoletas positivas substituem a evidência correspondente; as evidências dos não recoletados são preservadas. Conflitos de identidade ou origem mantêm o rascunho anterior.
+
+
+A comparação da FURB tolera o ponto final da frase, inclusive quando o HTML não declara sigla ou país. O campo original permanece preservado. Nomes da busca com componentes intermediários adicionais, mantendo primeiro e último nomes e todos os componentes da consulta na mesma ordem, são apresentados para confirmação manual; essa variação não autoriza associação automática.

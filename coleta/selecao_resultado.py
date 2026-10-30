@@ -2,7 +2,7 @@ from copy import deepcopy
 import re
 import unicodedata
 from coleta.populacao import (curso_e_desenvolvimento_regional, INSTITUICOES as INSTITUICOES_FURB,
-                              validar_populacao, ForaDaPopulacaoError)
+                              validar_populacao, ForaDaPopulacaoError, instituicao_e_furb)
 
 def _normalizar_correspondencia(texto: str) -> str:
     texto = unicodedata.normalize("NFD", texto.casefold())
@@ -46,7 +46,7 @@ def avaliar_correspondencias(resultados: list[dict], egresso: dict, *, busca_com
         if evidencia is None:
             nomes_incompletos = True
             continue
-        if evidencia["instituicao"] in INSTITUICOES_FURB and int(evidencia["ano"]) == ano:
+        if instituicao_e_furb(evidencia["instituicao"]) and int(evidencia["ano"]) == ano:
             compativeis.append(candidato)
     if len(compativeis) != 1:
         nomes_exatos = [c for c in resultados if _normalizar_correspondencia(c["nome"]) == _normalizar_correspondencia(nome)]
@@ -92,7 +92,7 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
                 == _normalizar_correspondencia(criterios["nivel_formacao"])
             and (curso_e_desenvolvimento_regional(formacao.get("curso"), criterios["nivel_formacao"])
                  or numero == evidencia_resumo)
-            and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
+            and instituicao_e_furb(formacao.get("instituicao"))
             and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
         ):
             campo = "ano_fim"

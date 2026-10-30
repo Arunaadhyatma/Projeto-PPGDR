@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.pacote_validacao import preparar_pacote_validacao, gerar_pacote_validacao
 from coleta.validacao import calcular_hash, criar_parecer_pendente
 from tratamento.gravacao import bloquear_coleta, escrever_atomico
 
@@ -47,10 +47,28 @@ def _ler(caminho, original):
     pacote = json.loads(original.decode("utf-8-sig"))
     c = pacote.get("conteudo")
     if (not isinstance(c, dict) or c.get("versao") != 1
-            or not isinstance(c.get("curriculos"), list) or not c["curriculos"]
+            or not isinstance(c.get("curriculos"), list)
             or pacote.get("hash_conteudo") != calcular_hash(c)
             or caminho.name != f"lote_{c.get('lote_id')}.json"):
         raise RascunhoError("Há pacote com integridade inválida; confira antes de recoletar.")
+    if not c["curriculos"]:
+        from coleta.conferencia import conferir_evidencias_revisao
+        contexto = c.get("contexto_lote")
+        selecionados = contexto.get("selecionados") if isinstance(contexto, dict) else None
+        # Pacote vazio arbitrário continua inválido. Só admite o formato de
+        # diagnóstico com seleção íntegra, HTML, identidade e origem conferidos.
+        tem_evidencias = isinstance(selecionados, list) and any(
+            isinstance(x, dict) and "evidencia_revisao" in x for x in selecionados)
+        if not tem_evidencias:
+            raise RascunhoError("Pacote sem currículos ou evidências válidas de revisão.")
+        _chave(selecionados)
+        if (type(contexto.get("total_extraido")) is not int or contexto["total_extraido"] != 0
+                or type(contexto.get("total_planejado")) is not int
+                or contexto["total_planejado"] != len(selecionados)
+                or contexto.get("completo") is not False
+                or any(x.get("estado") == "extraido" or "referencia" in x for x in selecionados)
+                or conferir_evidencias_revisao(c, conferir_elegibilidade=False)):
+            raise RascunhoError("Pacote de evidências com contexto ou identidade inconsistentes.")
     return pacote
 
 
@@ -116,6 +134,10 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
         if chave != _chave(anterior["contexto_lote"]["selecionados"]):
             raise RascunhoError("A nova seleção não corresponde ao rascunho.")
         antigos = _registros_anteriores(anterior, chave)
+        evidencias_anteriores = {
+            x["id_fila"]: deepcopy(x) for x in anterior["contexto_lote"]["selecionados"]
+            if "evidencia_revisao" in x
+        }
         novos = {}
         for curriculo in curriculos:
             origem = curriculo.get("origem_fila")
@@ -128,9 +150,12 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
             identificador = selecionado["id_fila"]
             if identificador in novos:
                 registro = deepcopy(novos[identificador])
+                selecionado.pop("evidencia_revisao", None)
                 incluido_em = agora
                 selecionado["preservado_da_coleta_anterior"] = False
             elif identificador in antigos:
+                if "evidencia_revisao" in selecionado:
+                    raise RascunhoError("Nova evidência recusada conflita com currículo anterior; preserve os dois pacotes para revisão.")
                 item = antigos[identificador]
                 registro = {**deepcopy(item["dados"]), "html_validacao": item["html"]}
                 incluido_em = item.get("incluido_no_pacote_em", anterior["criado_em"])
@@ -138,6 +163,11 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
                 selecionado["preservado_da_coleta_anterior"] = True
                 preservados += 1
             else:
+                if identificador in evidencias_anteriores and "evidencia_revisao" not in selecionado:
+                    anterior_selecionado = evidencias_anteriores[identificador]
+                    selecionado["estado_ultima_tentativa"] = selecionado.get("estado")
+                    selecionado["estado"] = "formacao_nao_confirmada"
+                    selecionado["evidencia_revisao"] = anterior_selecionado["evidencia_revisao"]
                 continue
             mesclados.append(registro)
             datas.append(incluido_em)
@@ -152,9 +182,17 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
                             extraidos_nesta_execucao=len(novos), preservados_da_coleta_anterior=preservados)
         # Revalida todos, inclusive os preservados. Staging não é pacote ativo.
         with tempfile.TemporaryDirectory(prefix=".rascunho_", dir=caminho.parent) as temporaria:
-            gerado = preparar_pacote_validacao(mesclados, pasta=Path(temporaria), contexto_lote=novo_contexto)
+            if mesclados:
+                gerado = preparar_pacote_validacao(mesclados, pasta=Path(temporaria), contexto_lote=novo_contexto)
+            else:
+                gerado = gerar_pacote_validacao([], [
+                    "Nenhum currículo aprovável; evidências excluídas preservadas para revisão e reprocessamento."
+                ], pasta=Path(temporaria), contexto_lote=novo_contexto)
             atualizado = json.loads(gerado.read_text(encoding="utf-8"))
         c = atualizado["conteudo"]
+        from coleta.conferencia import conferir_evidencias_revisao
+        if conferir_evidencias_revisao(c, conferir_elegibilidade=False):
+            raise RascunhoError("Evidências de revisão inconsistentes na mesclagem; rascunho anterior preservado.")
         c.update(lote_id=anterior["lote_id"], criado_em=anterior["criado_em"], atualizado_em=agora)
         for item, incluido_em in zip(c["curriculos"], datas):
             item["incluido_no_pacote_em"] = incluido_em

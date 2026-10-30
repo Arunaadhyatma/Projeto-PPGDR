@@ -12,7 +12,12 @@ def normalizar(texto):
 
 
 INSTITUICOES = {"fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
-                "fundacao universidade regional de blumenau - furb"}
+                "fundacao universidade regional de blumenau - furb", "universidade regional de blumenau - furb"}
+
+
+def instituicao_e_furb(texto):
+    """Tolera pontuação final da frase sem modificar a instituição observada."""
+    return normalizar(texto).rstrip(". ") in INSTITUICOES
 
 
 class ForaDaPopulacaoError(RuntimeError):
@@ -53,14 +58,14 @@ def validar_populacao(curriculo):
                 continue
             if (normalizar(f.get("tipo_formacao")) == "mestrado"
                     and curso_e_desenvolvimento_regional(f.get("curso"))
-                    and normalizar(f.get("instituicao")) in INSTITUICOES
+                    and instituicao_e_furb(f.get("instituicao"))
                     and normalizar(f.get("situacao")) == "concluida"):
                 return {"formacao_numero": numero, "criterio": "Mestrado concluído em Desenvolvimento Regional na FURB"}
     if isinstance(formacoes, list):
         sem_curso = [(n, f) for n, f in enumerate(formacoes, 1)
                      if isinstance(f, dict) and normalizar(f.get("tipo_formacao")) == "mestrado"
                      and (f.get("curso") is None or isinstance(f.get("curso"), str) and not f["curso"].strip())
-                     and normalizar(f.get("instituicao")) in INSTITUICOES
+                     and instituicao_e_furb(f.get("instituicao"))
                      and normalizar(f.get("situacao")) == "concluida"]
         mencoes = extrair_mencoes_mestrado(curriculo.get("resumo_curriculo"), INSTITUICOES)
         if len(sem_curso) == 1 and mencoes:

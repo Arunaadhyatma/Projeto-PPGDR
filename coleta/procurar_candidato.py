@@ -4,7 +4,7 @@ import re
 
 from coleta.espera_resultados import conferir_resultados_carregados, normalizar_nome
 from coleta.estado_pagina import EstadoColetaError
-from coleta.selecao_resultado import INSTITUICOES_FURB
+from coleta.populacao import instituicao_e_furb
 from parsers.paginacao_busca import extrair_paginacao_busca
 
 
@@ -17,7 +17,21 @@ def descricao_compativel(candidato, nome):
         return False
     descricao = normalizar_nome(candidato.get("descricao", ""))
     match = re.search(r"\bmestrado em desenvolvimento regional pel[ao]\s+([^,]+),", descricao)
-    return bool(match and match.group(1).strip() in INSTITUICOES_FURB)
+    return bool(match and instituicao_e_furb(match.group(1)))
+
+
+def _nome_com_componentes_adicionais(nome_resultado, nome_busca):
+    """Sugere conferência manual; nunca autoriza associação automática."""
+    if not isinstance(nome_resultado, str) or not isinstance(nome_busca, str):
+        return False
+    esperado = normalizar_nome(nome_busca).split()
+    encontrado = normalizar_nome(nome_resultado).split()
+    if len(esperado) < 2 or len(encontrado) <= len(esperado):
+        return False
+    if esperado[0] != encontrado[0] or esperado[-1] != encontrado[-1]:
+        return False
+    restante = iter(encontrado)
+    return all(any(parte == procurada for parte in restante) for procurada in esperado)
 
 
 def _ir(leitura, destino, navegar):
@@ -45,7 +59,7 @@ def _ir(leitura, destino, navegar):
 
 def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conferir_previa=None):
     leitura = _ir(leitura, 1, navegar)
-    positivos, exatos = [], []
+    positivos, exatos, variantes = [], [], []
     total, quantidade, pagina = None, None, 1
     while True:
         estado = conferir_resultados_carregados(leitura, nome)
@@ -67,6 +81,8 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
         print(f"Conferindo descrições: página {pagina}/{final}, {len(leitura['resultados'])} candidatos.")
         for candidato in leitura["resultados"]:
             if normalizar_nome(candidato.get("nome", "")) != normalizar_nome(nome):
+                if _nome_com_componentes_adicionais(candidato.get("nome"), nome):
+                    variantes.append((pagina, deepcopy(candidato)))
                 continue
             item = (pagina, deepcopy(candidato))
             exatos.append(item)
@@ -87,7 +103,7 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
         pagina += 1
         leitura = navegar(leitura, pagina)
     # Não se declara unicidade antes de conferir as páginas restantes.
-    if not exatos:
+    if not exatos and not variantes:
         raise SemCorrespondenciaError("Todas as páginas conferidas; nenhum candidato com nome exato encontrado.")
     if len(positivos) == 1:
         alvo, candidato = positivos[0]
@@ -95,8 +111,13 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
     elif len(exatos) == 1 and conferir_previa is not None:
         alvo, candidato = exatos[0]
         print("Nome exato único; a ausência no pré-resumo não descarta o mestrado. Confira o currículo completo.")
+    elif not exatos and len(variantes) == 1:
+        alvo, candidato = variantes[0]
+        print("Resultado com nome ampliado. Abrindo o resumo para confirmação manual da identidade.")
     else:
-        opcoes = positivos or exatos
+        opcoes = positivos or exatos or variantes
+        if not exatos:
+            print("Há nomes com componentes adicionais. A escolha e a confirmação da identidade são manuais.")
         print("Mais de uma correspondência ou formação não explícita nas descrições. Escolha para conferir o currículo completo.")
         apresentados = [{**c, "pagina_resultado": n} for n,c in opcoes]
         escolhido = selecionar({"resultados": apresentados}, nome)

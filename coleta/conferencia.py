@@ -230,13 +230,70 @@ def conferir_evidencia(curriculo, referencia):
     return erros
 
 
+def conferir_evidencias_revisao(conteudo, *, conferir_elegibilidade=True):
+    """Confere excluídos sem autorizar sua persistência ou modificar o pacote."""
+    contexto = conteudo.get("contexto_lote")
+    if not isinstance(contexto, dict) or not isinstance(contexto.get("selecionados"), list):
+        return []  # A validação do contexto é feita por conferir_conteudo.
+    from coleta.navegador_lattes import processar_html_curriculo, extrair_id_lattes_html
+    from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+    vistos = {item["dados"].get("id_lattes") for item in conteudo.get("curriculos", [])
+              if isinstance(item, dict) and isinstance(item.get("dados"), dict)
+              and isinstance(item["dados"].get("id_lattes"), str)}
+    erros = []
+    for numero, selecionado in enumerate(contexto["selecionados"], 1):
+        if not isinstance(selecionado, dict) or "evidencia_revisao" not in selecionado:
+            continue
+        prefixo = f"Evidência excluída {numero}"
+        evidencia = selecionado["evidencia_revisao"]
+        if (not isinstance(evidencia, dict) or not isinstance(evidencia.get("dados"), dict)
+                or not isinstance(evidencia.get("html"), str) or not evidencia["html"].strip()
+                or not isinstance(evidencia.get("motivo"), str) or not evidencia["motivo"].strip()):
+            erros.append(f"{prefixo}: dados, HTML ou motivo inválidos.")
+            continue
+        if selecionado.get("estado") != "formacao_nao_confirmada" or "referencia" in selecionado:
+            erros.append(f"{prefixo}: estado ou referência incompatível com a exclusão.")
+        dados, html = evidencia["dados"], evidencia["html"]
+        origem = dados.get("origem_fila")
+        if (not isinstance(selecionado.get("id_fila"), str) or not selecionado["id_fila"].strip()
+                or selecionado.get("nivel_formacao") not in ("Mestrado", "Doutorado")
+                or type(selecionado.get("ano_defesa_informado")) is not int
+                or not isinstance(origem, dict) or any(
+                origem.get(campo) != selecionado.get(campo)
+                for campo in ("id_fila", "nivel_formacao", "ano_defesa_informado"))):
+            erros.append(f"{prefixo}: origem não corresponde ao contexto da fila.")
+        try:
+            texto = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+            identidade = extrair_id_lattes_html(html, texto)
+            if identidade != dados.get("id_lattes"):
+                erros.append(f"{prefixo}: identidade do HTML difere dos dados.")
+            if identidade in vistos:
+                erros.append(f"{prefixo}: ID Lattes repetido entre currículos e evidências.")
+            vistos.add(identidade)
+            if not conferir_elegibilidade:
+                continue
+            reextraido = {"id_lattes": identidade, **processar_html_curriculo(html, texto)}
+        except Exception:
+            erros.append(f"{prefixo}: não foi possível conferir a identidade ou reextrair o HTML.")
+            continue
+        try:
+            validar_populacao(reextraido)
+        except ForaDaPopulacaoError:
+            pass
+        else:
+            erros.append(f"{prefixo}: formação elegível com o extrator atual; reprocesse o pacote antes da aprovação.")
+    return erros
+
+
 def conferir_conteudo(conteudo):
     """Refaz a validação no salvamento, inclusive para pacotes antigos."""
     from coleta.validacoes_locais import CAMPOS_LISTAS, validar_curriculo
     erros = []
     itens = conteudo.get("curriculos")
-    if not isinstance(itens, list) or not itens:
+    if not isinstance(itens, list):
         return ["O pacote não contém um lote válido."]
+    if not itens:
+        erros.append("O pacote não contém currículos aprováveis; salvamento bloqueado.")
     vistos = set()
     referencias = set()
     for numero, item in enumerate(itens, 1):
@@ -275,6 +332,10 @@ def conferir_conteudo(conteudo):
         selecionados = contexto.get("selecionados") if isinstance(contexto, dict) else None
         if not isinstance(selecionados, list) or any(not isinstance(x, dict) for x in selecionados):
             return erros + ["Contexto do lote inválido."]
+        ids_fila = [x.get("id_fila") for x in selecionados]
+        if (any(not isinstance(x, str) or not x.strip() for x in ids_fila)
+                or len(ids_fila) != len(set(ids_fila))):
+            erros.append("Identificadores da fila ausentes ou repetidos no contexto.")
         extraidos = [x for x in selecionados if x.get("estado") == "extraido"]
         refs = [x.get("referencia") for x in extraidos]
         if (len(refs) != len(set(refs)) or set(refs) != referencias
@@ -295,4 +356,5 @@ def conferir_conteudo(conteudo):
                 for campo in ("id_fila", "nivel_formacao", "ano_defesa_informado")
             ):
                 erros.append("Origem de currículo não corresponde ao contexto da fila.")
+    erros.extend(conferir_evidencias_revisao(conteudo))
     return erros

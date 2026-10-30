@@ -23,6 +23,17 @@ def separar_descricao(descricao: str) -> tuple[str, str | None]:
         titulo = descricao[:virgula.start()].strip()
         entidade = descricao[virgula.end():].strip().removesuffix(".").strip()
         if titulo and _instituicao_explicita(entidade):
+            # Uma sequência final de siglas institucionais pertence ao mesmo
+            # campo concedente. Preserva a lista sem mover siglas para o prêmio.
+            if re.fullmatch(r"[A-Z][A-Z0-9]{1,}(?:[-/][A-Z0-9]+)*", entidade):
+                while "," in titulo:
+                    prefixo, sigla = titulo.rsplit(",", 1)
+                    sigla = sigla.strip()
+                    if (not prefixo.strip()
+                            or not re.fullmatch(r"[A-Z][A-Z0-9]{1,}(?:[-/][A-Z0-9]+)*", sigla)
+                            or not _instituicao_explicita(sigla)):
+                        break
+                    titulo, entidade = prefixo.strip(), sigla + ", " + entidade
             return titulo, entidade
     return descricao, None
 

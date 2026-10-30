@@ -9,12 +9,20 @@ from coleta.fila_coleta import selecionar_lote
 from coleta.selecao_resultado import DivergenciaFormacaoError
 from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
-from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.pacote_validacao import preparar_pacote_validacao, gerar_pacote_validacao
 from coleta.populacao import ForaDaPopulacaoError
 from coleta.estado_pagina import EstadoColetaError
 from coleta.rascunho_lote import localizar_rascunho, atualizar_rascunho, RascunhoError
 from coleta.espera_resultados import SemResultadosError
 from coleta.procurar_candidato import SemCorrespondenciaError
+
+
+def _gerar_pacote(curriculos, pasta, contexto):
+    if curriculos:
+        return preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+    return gerar_pacote_validacao([], [
+        "Nenhum currículo aprovável; evidências excluídas preservadas para revisão e reprocessamento."
+    ], pasta=pasta, contexto_lote=contexto)
 
 
 def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
@@ -94,10 +102,25 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             continue
         except ForaDaPopulacaoError as erro:
             registro["estado"] = "formacao_nao_confirmada"
+            evidencia = getattr(erro, "evidencia_revisao", None)
+            if isinstance(evidencia, dict):
+                evidencia = deepcopy(evidencia)
+                if isinstance(evidencia.get("dados"), dict):
+                    evidencia["dados"]["origem_fila"] = {
+                        chave: item[chave] for chave in (
+                            "id_fila", "nivel_formacao", "ano_defesa_informado"
+                        )
+                    }
+                registro["evidencia_revisao"] = evidencia
             print(str(erro))
             if getattr(erro, "aba_encerrada", False):
                 continue
-            contexto["motivo_interrupcao"] = "formacao_nao_confirmada"
+            if getattr(erro, "falha_fechamento", None):
+                registro["aviso"] = "fechamento_da_aba_nao_confirmado"
+                contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
+                print("Fechamento da aba não confirmado. Evidência preservada; lote interrompido antes da próxima pesquisa.")
+            else:
+                contexto["motivo_interrupcao"] = "formacao_nao_confirmada"
             break  # Não avança com uma aba ainda aberta ou identidade incerta.
         except (KeyboardInterrupt, EOFError):
             registro["estado"] = "nao_concluido"
@@ -116,7 +139,13 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     contexto["total_planejado"] = len(selecionados)
     contexto["total_extraido"] = len(curriculos)
     contexto["completo"] = len(curriculos) == len(selecionados)
-    if not curriculos:
+    tem_evidencias = any(
+        isinstance(x.get("evidencia_revisao"), dict)
+        and isinstance(x["evidencia_revisao"].get("html"), str)
+        and x["evidencia_revisao"]["html"].strip()
+        for x in contexto["selecionados"]
+    )
+    if not curriculos and not tem_evidencias:
         if rascunho is not None:
             print("Nenhuma nova extração concluída. Rascunho anterior mantido sem alteração.")
             print(rascunho.caminho.resolve())
@@ -126,14 +155,14 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     print("Lote completo." if contexto["completo"] else "LOTE PARCIAL — há nomes não concluídos.")
     print("Gerando pacote pendente de revisão. A fila e os CSVs não serão alterados.")
     if rascunho is None:
-        caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+        caminho = _gerar_pacote(curriculos, pasta, contexto)
     else:
         try:
             caminho = atualizar_rascunho(rascunho, curriculos, contexto)
         except RascunhoError as erro:
             print(str(erro))
             print("O anterior foi preservado. Gerando outro pacote para não perder as novas extrações.")
-            caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+            caminho = _gerar_pacote(curriculos, pasta, contexto)
     print(caminho.resolve())
     return caminho
 

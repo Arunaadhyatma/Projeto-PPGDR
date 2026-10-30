@@ -1,6 +1,7 @@
 """Busca assistida com pacote opcional; sem gravacao de CSVs."""
 
 import argparse
+from copy import deepcopy
 
 from coleta.abas_lote import (
     capturar_ids_curriculos,
@@ -119,10 +120,22 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
             curriculo = {**curriculo, "evidencia_populacao": evidencia_populacao}
             print("Curso confirmado pelo resumo e mestrado concluído na FURB pela formação. Fontes registradas separadamente.")
     except ForaDaPopulacaoError as erro:
-        # Identidade já conferida. Fecha apenas a aba recém-extraída para poder
-        # continuar a fila sem incluir dados fora da população da pesquisa.
-        fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
-        erro.aba_encerrada = True
+        # A exclusão é provisória: conserva a mesma fotografia para diagnosticar
+        # e reprocessar falhas do extrator, fora dos currículos aprováveis.
+        erro.evidencia_revisao = {
+            "dados": deepcopy({k: v for k, v in curriculo.items() if k != "html_validacao"}),
+            "html": curriculo.get("html_validacao"),
+            "motivo": str(erro),
+        }
+        erro.aba_encerrada = False
+        try:
+            fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
+        except (Exception, KeyboardInterrupt) as falha:
+            # Não perde a evidência nem avança com fechamento incerto.
+            erro.falha_fechamento = type(falha).__name__
+            erro.args = (str(erro) + " Fechamento da aba não confirmado; evidência preservada.",)
+        else:
+            erro.aba_encerrada = True
         raise
     if decisao:
         confirmacao_formacao = validar_formacao_automatica(curriculo, decisao["criterios"])
