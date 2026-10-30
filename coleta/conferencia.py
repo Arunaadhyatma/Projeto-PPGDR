@@ -113,6 +113,14 @@ def conferir_anomalias_fonte(curriculo, referencia):
             avisos.append(f"{referencia}: formacao, registro {numero}: Ano de Obtenção "
                           f"declarado na fonte: {ano}, fora do intervalo 1800–2199. "
                           "Valor preservado sem correção; não determina o ano de egresso nem o período.")
+    premios = curriculo.get("premios_titulos", [])
+    if isinstance(premios, list):
+        for numero, premio in enumerate(premios, 1):
+            if (isinstance(premio, dict) and premio.get("instituicao_concedente") is None
+                    and isinstance(premio.get("premio_titulo"), str) and "," in premio["premio_titulo"]):
+                avisos.append(f"{referencia}: premios_titulos, registro {numero}: descrição "
+                              "preservada integralmente; instituição concedente não identificada "
+                              "com segurança no HTML e não inferida.")
     return avisos
 
 

@@ -2,6 +2,30 @@ import re
 
 from bs4 import BeautifulSoup
 
+
+def _instituicao_explicita(texto: str) -> bool:
+    """Identifica entidades declaradas, sem usar cursos ou prêmios anteriores."""
+    if re.match(r"^(?:Cursos?|TCCs?|Engenharias?|Pedagogia|Administração|Ciências|Turma|"
+                r"Primeir[oa]|Paraninfa|Professor[ae]?|Homenagead[oa])\b", texto, re.I):
+        return False
+    return bool(re.match(
+        r"^(?:Universidade|Faculdade|Fundação|Federação|Instituto|Instituição|"
+        r"Centro|Escola|Associação|Sociedade|Prefeitura|Ministério|Secretaria|"
+        r"Governo|Conselho|Academia|Serviço|Sindicato|Câmara|Assembleia|Senado|Ordem)\b",
+        texto, re.I,
+    ) or re.match(r"^(?:[A-Z][A-Z0-9]{1,}|UnC|CNPq)(?=\b|[-/])", texto))
+
+
+def separar_descricao(descricao: str) -> tuple[str, str | None]:
+    # Nomes de instituições podem conter vírgulas. Uma lista de cursos não
+    # comprova instituição: nesse caso conserva-se a descrição completa.
+    for virgula in reversed(list(re.finditer(",", descricao))):
+        titulo = descricao[:virgula.start()].strip()
+        entidade = descricao[virgula.end():].strip().removesuffix(".").strip()
+        if titulo and _instituicao_explicita(entidade):
+            return titulo, entidade
+    return descricao, None
+
 def extrair_premios_titulos(html: str) -> list[dict]:
     """Extrai ano, prêmio/título e instituição concedente."""
 
@@ -35,13 +59,7 @@ def extrair_premios_titulos(html: str) -> list[dict]:
             else None
         )
 
-        if "," in descricao:
-            premio_titulo, instituicao = descricao.rsplit(",", 1)
-            premio_titulo = premio_titulo.strip()
-            instituicao = instituicao.strip().removesuffix(".").strip()
-        else:
-            premio_titulo = descricao
-            instituicao = None
+        premio_titulo, instituicao = separar_descricao(descricao)
 
         registros.append({
             "ano": ano,

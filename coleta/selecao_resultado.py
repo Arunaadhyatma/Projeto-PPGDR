@@ -1,11 +1,7 @@
 from copy import deepcopy
 import re
 import unicodedata
-from coleta.populacao import curso_e_desenvolvimento_regional
-
-INSTITUICOES_FURB = {
-    "fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
-}
+from coleta.populacao import curso_e_desenvolvimento_regional, INSTITUICOES as INSTITUICOES_FURB
 
 def _normalizar_correspondencia(texto: str) -> str:
     texto = unicodedata.normalize("NFD", texto.casefold())

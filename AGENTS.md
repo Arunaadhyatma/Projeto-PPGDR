@@ -21,3 +21,16 @@
 O parecer de 2003 emitido anteriormente como REVISAR apenas pela diferença entre
 egresso e obtenção foi retirado. O parecer corrigido é APROVADO para o conteúdo de
 hash d9ba41d26a5a70891512e8cd5402401e2001d941a7368d523ee1bef04f26f091.
+
+
+## Responsabilidade pela validação técnica — instrução de 30/10/2026
+
+O usuário é o único operador da coleta e não realizará revisão técnica dos
+candidatos/lotes. O agente deve corrigir falhas comprovadas do extrator, testar,
+reprocessar o HTML preservado e entregar o pacote validado e o comando para salvar.
+Não devolver ao usuário a tarefa de diagnosticar campos ou refazer a coleta quando
+o HTML já permite recuperar os dados. Ambiguidades da fonte devem conservar a
+descrição integral e gerar aviso, sem inferir valores. Não preencher lacunas por
+suposição nem confundir instituição concedente com cursos de uma homenagem.
+A confirmação de salvamento continua com o usuário, salvo autorização explícita
+anterior para concluir o salvamento daquele pacote.

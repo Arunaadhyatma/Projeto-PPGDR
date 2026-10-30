@@ -360,3 +360,14 @@ A análise automática das descrições também se aplica quando todos os result
 O `ano_obtencao` preserva o inteiro declarado no HTML, inclusive valores anômalos como `2803`. O pacote registra essas ocorrências em `avisos_locais`, também exibidos na auditoria e na revisão; não são corrigidas por suposição. O ano de egresso da fila (`origem_fila.ano_defesa_informado`), o período (`periodo_original`, `ano_inicio`, `ano_fim`) e a obtenção são informações distintas. Diferenças entre elas não reclassificam automaticamente o egresso. Reprocesse o pacote após corrigir um parser para renovar os dados, os avisos e o hash, sempre com parecer pendente.
 
 Quando a descrição de um candidato com nome completo correspondente não explicita o mestrado procurado, a coleta lê o pré-resumo do painel, vinculado ao mesmo candidato. Procura menção explícita a mestre/mestra ou mestrado em Desenvolvimento Regional na FURB. Fecha o painel antes de continuar a varredura das páginas. Uma correspondência única permite avançar; múltiplas correspondências mantêm a escolha manual. Ausência dessa menção não comprova ausência de mestrado. O currículo completo continua sujeito à conferência da formação e o pacote permanece pendente de revisão. CAPTCHA continua manual.
+
+
+## Prêmios e títulos com descrição ambígua
+
+A extração só separa instituição concedente quando há marcador explícito de
+entidade no trecho após a vírgula. Nomes institucionais com vírgulas são preservados.
+Listas de cursos e descrições sem entidade identificável permanecem integralmente
+em `premio_titulo`, com `instituicao_concedente` vazio e aviso no pacote. Isso
+preserva a fonte sem inventar instituição ou exigir reconstrução manual pelo operador.
+
+Na conferência da formação, o complemento `- Capes 5` (ou a anotação de avaliação entre parênteses) não muda a identificação do curso Desenvolvimento Regional. O texto integral do curso continua preservado nos dados. A variante institucional `Fundação Universidade Regional de Blumenau - FURB` também é reconhecida. Curso ausente continua ausente: menções ao mestrado no pré-resumo não preenchem o curso da formação por suposição.

@@ -1,5 +1,6 @@
 """Critério de inclusão da pesquisa, independente da seleção na busca."""
 import unicodedata
+import re
 
 
 def normalizar(texto):
@@ -9,7 +10,8 @@ def normalizar(texto):
     return " ".join("".join(c for c in texto if not unicodedata.combining(c)).split())
 
 
-INSTITUICOES = {"fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb"}
+INSTITUICOES = {"fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
+                "fundacao universidade regional de blumenau - furb"}
 
 
 class ForaDaPopulacaoError(RuntimeError):
@@ -29,7 +31,11 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
     prefixo = nivel + " em "
     if curso.startswith(prefixo):
         curso = curso[len(prefixo):]
-    return curso == "desenvolvimento regional"
+    # Complemento de avaliação observado no nome do curso. Só a comparação
+    # desconsidera esse sufixo; o registro extraído mantém a grafia integral.
+    return re.fullmatch(
+        r"desenvolvimento regional(?:\s*-\s*capes\s+[1-7]|\s*\(capes\s+[1-7]\))?", curso
+    ) is not None
 
 
 def validar_populacao(curriculo):
