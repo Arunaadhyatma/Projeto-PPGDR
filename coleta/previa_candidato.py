@@ -1,7 +1,6 @@
 """Confere o pré-resumo vinculado ao candidato, sem abrir o currículo completo."""
 
 import json
-import re
 import time
 
 from coleta.busca_lattes import (
@@ -9,26 +8,14 @@ from coleta.busca_lattes import (
     conferir_detalhes_candidato, ler_resumo_previa, ler_resultados_busca,
 )
 from coleta.cdp_lattes import executar_script_busca
-from coleta.espera_resultados import normalizar_nome
 from coleta.estado_pagina import EstadoColetaError
 from coleta.selecao_resultado import INSTITUICOES_FURB
+from parsers.mencoes_mestrado import extrair_mencoes_mestrado
 
 
 def resumo_compativel(texto):
-    """Exige a formação e a instituição na mesma declaração da biografia."""
-    texto = normalizar_nome(texto)
-    instituicoes = '|'.join(re.escape(x) for x in sorted(INSTITUICOES_FURB, key=len, reverse=True))
-    padrao = (r'\b(?:mestre|mestra|mestrado)(?:\s*\([0-9]{4}\))?\s+em\s+'
-              r'desenvolvimento regional\s+(?:pela|na)\s+(?:' + instituicoes + r')'
-              r'(?=\s*(?:[(),.;:]|$|em\s+[0-9]{4}\b))')
-    for match in re.finditer(padrao, texto):
-        prefixo = re.split(r'[.;:!?]', texto[:match.start()])[-1]
-        # Uma menção ao programa como docente ou desejo de formação não é titulação.
-        if re.search(r'\b(?:nao|sem|nunca|pretende|interesse|candidato|candidata|'
-                     r'professor|professora|docente|orientador|orientadora|coordenador|coordenadora)\b', prefixo):
-            continue
-        return True
-    return False
+    """Exige declaração explícita da formação e instituição no pré-resumo."""
+    return bool(extrair_mencoes_mestrado(texto, INSTITUICOES_FURB))
 
 
 def fechar_previa(leitura, candidato, *, timeout=15):

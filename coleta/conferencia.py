@@ -113,6 +113,11 @@ def conferir_anomalias_fonte(curriculo, referencia):
             avisos.append(f"{referencia}: formacao, registro {numero}: Ano de Obtenção "
                           f"declarado na fonte: {ano}, fora do intervalo 1800–2199. "
                           "Valor preservado sem correção; não determina o ano de egresso nem o período.")
+    evidencia = curriculo.get("evidencia_populacao")
+    if isinstance(evidencia, dict) and evidencia.get("fonte_curso") == "resumo_curriculo":
+        avisos.append(f"{referencia}: curso confirmado no resumo para a formação "
+                      f"{evidencia.get('formacao_numero')}; a seção acadêmica declara mestrado concluído "
+                      "na FURB sem nome de curso. Campos originais preservados, com origem da confirmação registrada.")
     premios = curriculo.get("premios_titulos", [])
     if isinstance(premios, list):
         for numero, premio in enumerate(premios, 1):
@@ -245,7 +250,10 @@ def conferir_conteudo(conteudo):
         dados = item["dados"]
         from coleta.populacao import validar_populacao, ForaDaPopulacaoError
         try:
-            validar_populacao(dados)
+            evidencia = validar_populacao(dados)
+            if (evidencia.get("fonte_curso") == "resumo_curriculo"
+                    and dados.get("evidencia_populacao") != evidencia):
+                erros.append(f"{referencia}: origem da confirmação pelo resumo ausente ou divergente; reprocesse o pacote.")
         except ForaDaPopulacaoError:
             erros.append(f"{referencia}: não confirmado mestrado concluído em Desenvolvimento Regional na FURB.")
         erros.extend(validar_curriculo({**dados, "html_validacao": item.get("html")}, referencia))

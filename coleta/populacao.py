@@ -1,6 +1,7 @@
 """Critério de inclusão da pesquisa, independente da seleção na busca."""
 import unicodedata
 import re
+from parsers.mencoes_mestrado import extrair_mencoes_mestrado
 
 
 def normalizar(texto):
@@ -41,8 +42,9 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
 def validar_populacao(curriculo):
     """Requer mestrado concluído em Desenvolvimento Regional na FURB.
 
-    Doutorado, vínculo, resumo livre e sigla isolada de instituição divergente
-    não substituem o registro de formação acadêmica.
+    O resumo pode confirmar o curso omitido na formação quando há um único
+    mestrado concluído na FURB sem curso declarado. Não altera o registro original.
+    Resumo isolado ou curso explicitamente divergente não bastam.
     """
     formacoes = curriculo.get("formacao") if isinstance(curriculo, dict) else None
     if isinstance(formacoes, list):
@@ -54,6 +56,17 @@ def validar_populacao(curriculo):
                     and normalizar(f.get("instituicao")) in INSTITUICOES
                     and normalizar(f.get("situacao")) == "concluida"):
                 return {"formacao_numero": numero, "criterio": "Mestrado concluído em Desenvolvimento Regional na FURB"}
+    if isinstance(formacoes, list):
+        sem_curso = [(n, f) for n, f in enumerate(formacoes, 1)
+                     if isinstance(f, dict) and normalizar(f.get("tipo_formacao")) == "mestrado"
+                     and (f.get("curso") is None or isinstance(f.get("curso"), str) and not f["curso"].strip())
+                     and normalizar(f.get("instituicao")) in INSTITUICOES
+                     and normalizar(f.get("situacao")) == "concluida"]
+        mencoes = extrair_mencoes_mestrado(curriculo.get("resumo_curriculo"), INSTITUICOES)
+        if len(sem_curso) == 1 and mencoes:
+            return {"formacao_numero": sem_curso[0][0],
+                    "criterio": "Mestrado concluído em Desenvolvimento Regional na FURB",
+                    "fonte_curso": "resumo_curriculo", "mencoes_resumo": mencoes}
     raise ForaDaPopulacaoError(
         "Não foi confirmado mestrado concluído em Desenvolvimento Regional na FURB. "
         "Currículo não incluído no lote; a ausência dessa evidência não comprova inexistência da formação."

@@ -87,6 +87,15 @@ def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/
     for numero, curriculo in enumerate(curriculos, start=1):
         referencia = f"curriculo_{numero:03d}"
 
+        if isinstance(curriculo, dict):
+            from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+            try:
+                evidencia = validar_populacao(curriculo)
+            except ForaDaPopulacaoError:
+                pass
+            else:
+                if evidencia.get("fonte_curso") == "resumo_curriculo":
+                    curriculo = {**curriculo, "evidencia_populacao": evidencia}
         erros_locais.extend(
             validar_curriculo(curriculo, referencia)
         )

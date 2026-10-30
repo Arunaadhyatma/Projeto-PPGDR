@@ -114,7 +114,10 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     print("5/5 — Conferindo abertura, carregamento e identidade.")
     nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
     try:
-        validar_populacao(curriculo)
+        evidencia_populacao = validar_populacao(curriculo)
+        if evidencia_populacao.get("fonte_curso") == "resumo_curriculo":
+            curriculo = {**curriculo, "evidencia_populacao": evidencia_populacao}
+            print("Curso confirmado pelo resumo e mestrado concluído na FURB pela formação. Fontes registradas separadamente.")
     except ForaDaPopulacaoError as erro:
         # Identidade já conferida. Fecha apenas a aba recém-extraída para poder
         # continuar a fila sem incluir dados fora da população da pesquisa.

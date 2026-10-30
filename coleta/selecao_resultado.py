@@ -1,7 +1,8 @@
 from copy import deepcopy
 import re
 import unicodedata
-from coleta.populacao import curso_e_desenvolvimento_regional, INSTITUICOES as INSTITUICOES_FURB
+from coleta.populacao import (curso_e_desenvolvimento_regional, INSTITUICOES as INSTITUICOES_FURB,
+                              validar_populacao, ForaDaPopulacaoError)
 
 def _normalizar_correspondencia(texto: str) -> str:
     texto = unicodedata.normalize("NFD", texto.casefold())
@@ -76,12 +77,21 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
     Ano de egresso, fim do período e obtenção são distintos. O ano da lista é uma
     referência de origem: divergência com o término é registrada, não rejeitada.
     """
+    evidencia_resumo = None
+    if criterios["nivel_formacao"] == "Mestrado":
+        try:
+            evidencia = validar_populacao(curriculo)
+            if evidencia.get("fonte_curso") == "resumo_curriculo":
+                evidencia_resumo = evidencia["formacao_numero"]
+        except ForaDaPopulacaoError:
+            pass
     anos_comparados = []
-    for formacao in curriculo.get("formacao", []):
+    for numero, formacao in enumerate(curriculo.get("formacao", []), 1):
         if (
             _normalizar_correspondencia(formacao.get("tipo_formacao") or "")
                 == _normalizar_correspondencia(criterios["nivel_formacao"])
-            and curso_e_desenvolvimento_regional(formacao.get("curso"), criterios["nivel_formacao"])
+            and (curso_e_desenvolvimento_regional(formacao.get("curso"), criterios["nivel_formacao"])
+                 or numero == evidencia_resumo)
             and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
             and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
         ):

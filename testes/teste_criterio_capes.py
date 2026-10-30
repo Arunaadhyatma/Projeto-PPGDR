@@ -56,11 +56,11 @@ class TestCriterioCapes(unittest.TestCase):
         with self.assertRaises(ForaDaPopulacaoError):
             validar_populacao(c)
 
-    def test_curso_ausente_nao_e_preenchido_pelo_resumo(self):
+    def test_curso_ausente_preservado_com_confirmacao_separada_no_resumo(self):
         c = self.curriculo(curso=None, instituicao='Fundação Universidade Regional de Blumenau - FURB')
         c['resumo_curriculo'] = 'Mestre em Desenvolvimento Regional pela FURB.'
-        with self.assertRaises(ForaDaPopulacaoError):
-            validar_populacao(c)
+        evidencia = validar_populacao(c)
+        self.assertEqual(evidencia['fonte_curso'], 'resumo_curriculo')
         self.assertIsNone(c['formacao'][0]['curso'])
 
     def test_csv_preserva_curso_complementado_e_instituicao_original(self):
