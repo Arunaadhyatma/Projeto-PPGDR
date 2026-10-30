@@ -15,11 +15,13 @@ _transacao = ContextVar("gravacao_lattes", default=None)
 
 
 @contextmanager
-def bloquear_coleta(pasta=Path("dados")):
+def bloquear_coleta(pasta=Path("dados"), *, nome=".gravacao_lattes.lock"):
     """Impede dois salvamentos simultâneos; o sistema libera ao sair do processo."""
     pasta = Path(pasta)
     pasta.mkdir(parents=True, exist_ok=True)
-    caminho = pasta / ".gravacao_lattes.lock"
+    if not isinstance(nome, str) or not nome or Path(nome).name != nome or nome in (".", ".."):
+        raise ValueError("Nome do bloqueio inválido.")
+    caminho = pasta / nome
     if caminho.is_symlink():
         raise ValueError("Arquivo de bloqueio inválido.")
     with caminho.open("a+b") as arquivo:
@@ -69,15 +71,19 @@ def escrever_atomico(caminho, conteudo):
     estado = _transacao.get()
     if estado is not None:
         if caminho not in estado:
-            estado[caminho] = [caminho.read_bytes() if caminho.exists() else None, None]
-        anterior, gravado = estado[caminho]
+            estado[caminho] = [caminho.read_bytes() if caminho.exists() else None, None, None]
+        anterior, gravado, _ = estado[caminho]
         esperado = anterior if gravado is None else gravado
         atual = caminho.read_bytes() if caminho.exists() else None
         if atual != esperado:
             raise RuntimeError("Um arquivo de dados mudou durante a gravação.")
+        # Registra a intenção antes de os.replace: uma interrupção pode ocorrer
+        # depois da substituição e antes da confirmação na linha seguinte.
+        estado[caminho][2] = conteudo
     _substituir(caminho, conteudo)
     if estado is not None:
         estado[caminho][1] = conteudo
+        estado[caminho][2] = None
 
 
 @contextmanager
@@ -92,11 +98,16 @@ def transacao_gravacao():
         yield
     except BaseException as erro:
         falhas = []
-        for caminho, (original, gravado) in reversed(list(estado.items())):
-            if gravado is None:
+        for caminho, (original, gravado, tentativa) in reversed(list(estado.items())):
+            if gravado is None and tentativa is None:
                 continue
             try:
-                if caminho.is_symlink() or caminho.read_bytes() != gravado:
+                if caminho.is_symlink():
+                    raise RuntimeError("Arquivo alterado por outra operação.")
+                atual = caminho.read_bytes() if caminho.exists() else None
+                if atual == original:
+                    continue  # A tentativa não chegou a substituir o arquivo.
+                if atual is None or atual not in (gravado, tentativa):
                     raise RuntimeError("Arquivo alterado por outra operação.")
                 if original is None:
                     caminho.unlink()

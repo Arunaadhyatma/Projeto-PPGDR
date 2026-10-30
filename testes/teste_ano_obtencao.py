@@ -35,8 +35,8 @@ class TestParserAnoObtencao(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.extrair('Ano de Obtenção: 2003.<br>Ano de Obtenção: 2004.')
 
-    def test_rejeita_ano_com_cinco_digitos(self):
-        self.assertIsNone(self.extrair('Ano de Obtenção: 20030.')['ano_obtencao'])
+    def test_preserva_inteiro_anomalo_com_cinco_digitos(self):
+        self.assertEqual(self.extrair('Ano de Obtenção: 20030.')['ano_obtencao'], 20030)
 
 
 if __name__ == '__main__':

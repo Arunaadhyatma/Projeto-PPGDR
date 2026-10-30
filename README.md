@@ -232,13 +232,129 @@ nem comprova seu mestrado. Homônimos, nomes divergentes ou busca incompleta
 mantêm a escolha manual. O critério de inclusão é aplicado também à escolha manual,
 à leitura de abas abertas e antes da aprovação/salvamento dos pacotes.
 
-O cruzamento de nível e ano com a fila continua sendo uma conferência adicional,
-usando o ano de obtenção quando declarado. Uma divergência nesse cruzamento
-interrompe a operação para conferência. O critério de mestrado também vale se a
-fila selecionada for a de doutorado.
+O ano de egresso na organização da tabela/fila, o fim do período no Lattes e o
+ano de obtenção são campos distintos. Um egresso de 2003 pode declarar obtenção em
+2005 sem que isso seja erro. A diferença, isoladamente, não bloqueia a coleta,
+não reprova o lote e não exige conciliação. Não se reclassifica automaticamente
+a coorte pelo ano de obtenção nem pelo ano final do período do Lattes.
+
+Os nomes `ano_defesa_informado` (fila) e `ano_conclusao` (critérios) são legados do
+programa. Não equivalem automaticamente ao campo `ano_obtencao`. Os metadados que
+comparam o fim do período com a fila são apenas diagnóstico; não redefinem o ano
+de egresso e não constituem motivo independente de reprovação. O critério de
+mestrado também vale se a fila selecionada for a de doutorado.
 
 Quando a identidade está confirmada mas o mestrado não é comprovado, o programa
 fecha apenas a nova aba e continua o lote sem incluir esse currículo. A pessoa
 fica como `formacao_nao_confirmada` no contexto do lote; a fila não é marcada como
 coletada ou não localizada. Falha no fechamento impede avançar com estado incerto.
 Aprovação por hash e confirmação de salvamento permanecem obrigatórias.
+
+
+## Monitoramento da coleta contínua
+
+O acionamento de Buscar aguarda documento e função de busca prontos e confere
+visibilidade e obstrução. A rolagem é imediata. Um marcador temporário no documento
+observa se o botão recebeu o clique confiável do navegador, sem ler tokens de CAPTCHA.
+Somente a ausência confirmada de recebimento permite uma recuperação, limitada a uma
+repetição. Se o contexto mudou, a resposta é incerta ou o botão recebeu o clique,
+a operação apenas observa os resultados e não repete a pesquisa.
+
+O terminal informa estados de carregamento, formulário, resultados e possível
+CAPTCHA visível. O reconhecimento de CAPTCHA é indicativo: sua ausência não garante
+que o serviço esteja disponível. O CAPTCHA continua manual. O currículo só é aberto
+pelo fluxo existente, após conferir resultados e candidato. Uma página desconhecida
+não autoriza escolher ou abrir alguém arbitrariamente.
+
+Transições temporárias antes da próxima busca e timeouts de leitura do currículo
+são observados dentro de seus prazos, sem reabrir abas. Falhas controladas informam
+a etapa e preservam as extrações anteriores em pacote parcial. A confirmação do
+clique não comprova que o servidor aceitou a consulta. Se o formulário persistir,
+o programa encerra com diagnóstico ao atingir o prazo, sem insistência cega.
+
+A reversão de gravação registra também a tentativa antes de substituir um arquivo,
+para cobrir interrupções entre a substituição e sua confirmação. Não sobrescreve
+alterações externas detectadas. As limitações de queda de energia e encerramento
+forçado entre arquivos permanecem.
+
+
+## Recoleta no mesmo rascunho pendente
+
+Na coleta assistida em lote, uma mesma seleção (mesmos identificadores da fila,
+níveis e anos da lista, independentemente da ordem) reutiliza seu arquivo pendente
+`lote_<identificador>.json`, desde que ainda não exista revisão registrada.
+Mudar ano, quantidade ou candidatos constitui outra seleção e pode gerar outro
+pacote. Coletas de abas abertas e reprocessamentos continuam gerando novos pacotes.
+
+Os currículos extraídos novamente substituem seus dados e seu HTML. Os não
+recoletados são preservados e identificados no contexto como
+`preservado_da_coleta_anterior`, com o estado da última tentativa. A evidência
+preservada não é apresentada como nova coleta: cada item mantém a data de inclusão
+no pacote (`incluido_no_pacote_em`). O pacote conserva sua data de criação e
+recebe `atualizado_em`. O contexto separa os extraídos nesta execução dos preservados.
+Assim, um pacote pode conter fotografias de datas diferentes; isso deve ser
+considerado na revisão, principalmente em indicadores temporais.
+
+Toda atualização recalcula contagens, valida todos os registros e gera novo hash,
+sempre com parecer pendente. Hash ou aprovação de conteúdo anterior não libera o
+novo conteúdo. CSVs, identificadores e fila continuam sujeitos à revisão e ao S
+final do salvamento. O contexto `completo` indica cobertura do pacote acumulado,
+não que todos os registros foram extraídos na última execução.
+
+Pacotes com revisão registrada não são sobrescritos. Se houver mais de um rascunho
+pendente da mesma seleção, a coleta para antes de pesquisar e pede resolver qual
+arquivo manter; não escolhe nem apaga evidências arbitrariamente. Se o arquivo
+mudar ou receber revisão durante a execução, ele é preservado e um novo pacote
+é gerado apenas para não perder as novas extrações. Sem nenhuma extração nova,
+o rascunho anterior permanece intacto.
+
+Um bloqueio de pacotes coordena atualização e revisão. A substituição do rascunho
+é atômica e mantém o identificador interno e o nome existentes. Arquivos antigos
+não são removidos automaticamente. O mecanismo se aplica às próximas execuções;
+não modifica os pacotes já coletados só por instalar a atualização.
+
+
+## Pessoa sem resultado na busca
+
+Quando a página conclui a consulta pelo nome correto e informa explicitamente
+nenhum resultado, a coleta em lote registra `pulado_sem_extracao` com motivo
+`busca_concluida_sem_resultados` e segue automaticamente para a próxima pessoa,
+sem perguntar P/E. Lista vazia durante carregamento, CAPTCHA, falha do site e
+resultado de outro nome não autorizam esse pulo. A busca individual também
+encerra normalmente quando a consulta confirmada não encontra candidatos.
+
+O registro vale para essa busca: não marca automaticamente a fila como
+`nao_localizado` nem conclui que a pessoa não possui currículo. Interrupção por
+Ctrl+C e salvamento após revisão continuam disponíveis. A regra de preservação
+de currículos anteriores no rascunho também permanece válida.
+
+
+## Varredura automática das descrições nas páginas de busca
+
+Em consultas paginadas reconhecidas, o programa confere os resultados de todas
+as páginas, validando nome consultado, intervalo, quantidade de itens e total
+estável. O terminal informa a página e a quantidade de candidatos conferidos.
+Controles próximo/anterior também são interpretados pelo destino renderizado,
+inclusive quando o destino seguinte não aparece como número na janela atual.
+O CAPTCHA continua manual; não se refaz a pesquisa se a navegação ficar incerta.
+
+A correspondência explícita exige nome completo normalizado e descrição de
+mestrado em Desenvolvimento Regional na FURB. O ano da descrição não é usado
+como turma: a formação e o término do período são conferidos no currículo completo.
+Só após conferir todas as páginas uma correspondência pode ser considerada única.
+O programa retorna à página do candidato e confere o snapshot antes de abrir o
+resumo. Nos lotes, uma correspondência única segue pelo fluxo automático existente;
+na busca individual permanece a confirmação do resumo.
+
+Mais de uma correspondência exige escolha manual, com indicação da página de
+origem. Se nenhuma descrição comprovar o mestrado, os nomes exatos permanecem
+para conferência manual: doutorado na descrição pode ocultar um mestrado anterior.
+Se não houver sequer nome exato após a última página, a pessoa é pulada no lote,
+sem concluir inexistência de currículo nem mudar a fila para não localizado.
+Mudança de consulta, total, página incompleta ou controles indisponíveis interrompe
+a varredura, preservando as extrações anteriores. A seleção não dispensa a
+validação do currículo nem a revisão obrigatória antes de persistir.
+
+A análise automática das descrições também se aplica quando todos os resultados cabem em uma página. Uma única correspondência de nome completo, mestrado em Desenvolvimento Regional e FURB é selecionada para conferência no currículo; duas correspondências mantêm a escolha manual. O ano da descrição não substitui o término do período no currículo.
+
+O `ano_obtencao` preserva o inteiro declarado no HTML, inclusive valores anômalos como `2803`. O pacote registra essas ocorrências em `avisos_locais`, também exibidos na auditoria e na revisão; não são corrigidas por suposição. O ano de egresso da fila (`origem_fila.ano_defesa_informado`), o período (`periodo_original`, `ano_inicio`, `ano_fim`) e a obtenção são informações distintas. Diferenças entre elas não reclassificam automaticamente o egresso. Reprocesse o pacote após corrigir um parser para renovar os dados, os avisos e o hash, sempre com parecer pendente.

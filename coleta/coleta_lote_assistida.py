@@ -11,6 +11,10 @@ from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
 from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.populacao import ForaDaPopulacaoError
+from coleta.estado_pagina import EstadoColetaError
+from coleta.rascunho_lote import localizar_rascunho, atualizar_rascunho, RascunhoError
+from coleta.espera_resultados import SemResultadosError
+from coleta.procurar_candidato import SemCorrespondenciaError
 
 
 def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
@@ -23,6 +27,9 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     for item in selecionados:
         if not isinstance(item.get("nome_busca"), str) or not item["nome_busca"].strip():
             raise ValueError("Há candidato sem nome para busca.")
+    rascunho = localizar_rascunho(selecionados, pasta)
+    if rascunho is not None:
+        print(f"Rascunho pendente encontrado: {rascunho.caminho.name}. Os não recoletados serão preservados.")
     contexto = {
         "completo": False,
         "selecionados": [
@@ -75,6 +82,16 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
                 contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
                 print("Lote interrompido antes da próxima busca. Confira a aba no Brave.")
                 break
+        except SemCorrespondenciaError:
+            registro["estado"] = "pulado_sem_extracao"
+            registro["motivo"] = "sem_nome_exato_apos_todas_paginas"
+            print("Todas as páginas conferidas, sem nome exato. Pessoa pulada automaticamente; não se conclui inexistência de currículo.")
+            continue
+        except SemResultadosError:
+            registro["estado"] = "pulado_sem_extracao"
+            registro["motivo"] = "busca_concluida_sem_resultados"
+            print("Nenhum candidato encontrado. Pessoa pulada automaticamente; seguindo o lote.")
+            continue
         except ForaDaPopulacaoError as erro:
             registro["estado"] = "formacao_nao_confirmada"
             print(str(erro))
@@ -90,7 +107,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             registro["estado"] = "nao_concluido"
             contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
             print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
-            if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError)):
+            if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, EstadoColetaError)):
                 print(str(erro))
                 contexto["detalhe_interrupcao"] = str(erro)
             if isinstance(erro, NovaConsultaError):
@@ -100,11 +117,23 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     contexto["total_extraido"] = len(curriculos)
     contexto["completo"] = len(curriculos) == len(selecionados)
     if not curriculos:
+        if rascunho is not None:
+            print("Nenhuma nova extração concluída. Rascunho anterior mantido sem alteração.")
+            print(rascunho.caminho.resolve())
+            return rascunho.caminho
         print("Nenhuma extração concluída. Nenhum pacote foi gerado.")
         return None
     print("Lote completo." if contexto["completo"] else "LOTE PARCIAL — há nomes não concluídos.")
     print("Gerando pacote pendente de revisão. A fila e os CSVs não serão alterados.")
-    caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+    if rascunho is None:
+        caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
+    else:
+        try:
+            caminho = atualizar_rascunho(rascunho, curriculos, contexto)
+        except RascunhoError as erro:
+            print(str(erro))
+            print("O anterior foi preservado. Gerando outro pacote para não perder as novas extrações.")
+            caminho = preparar_pacote_validacao(curriculos, pasta=pasta, contexto_lote=contexto)
     print(caminho.resolve())
     return caminho
 
@@ -135,6 +164,8 @@ def main() -> int:
         return 130
     except Exception as erro:
         print(f"Operação interrompida: {type(erro).__name__}.")
+        if isinstance(erro, RascunhoError):
+            print(str(erro))
         print("Se a geração do pacote começou, confira dados/validacao antes de repetir.")
         return 1
 

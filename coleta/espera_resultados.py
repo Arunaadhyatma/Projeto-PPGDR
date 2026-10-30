@@ -8,6 +8,11 @@ from bs4 import BeautifulSoup
 
 from coleta.busca_lattes import localizar_resultados_busca, ResultadosIndisponiveisError
 from parsers.paginacao_busca import extrair_paginacao_busca
+from coleta.estado_pagina import observar_pagina, EstadoColetaError
+
+
+class SemResultadosError(RuntimeError):
+    """Consulta concluída com mensagem explícita de nenhum resultado."""
 
 
 def normalizar_nome(texto):
@@ -29,7 +34,7 @@ def conferir_resultados_carregados(leitura, nome):
     if resumo is None or lista is None:
         return None
     if "stale file handle" in lista.get_text(" ", strip=True).casefold():
-        raise RuntimeError("O Lattes retornou Stale file handle. A busca não será repetida automaticamente.")
+        raise EstadoColetaError("O Lattes retornou Stale file handle. A busca não será repetida automaticamente.")
     texto = " ".join(resumo.get_text(" ", strip=True).split())
     if re.match(r"Nenhum resultado foi encontrado para:", texto, re.I):
         if lista.select("li") or leitura["resultados"]:
@@ -55,23 +60,43 @@ def conferir_resultados_carregados(leitura, nome):
     return {"quantidade": quantidade, "pagina": pagina}
 
 
-def aguardar_resultados(nome, *, timeout=60):
+def aguardar_resultados(nome, *, timeout=60, aba_busca=None):
     if not isinstance(nome, str) or not nome.strip():
         raise ValueError("Informe o nome pesquisado.")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise ValueError("Informe um prazo positivo.")
     print("Aguardando os resultados da busca. Resolva eventual CAPTCHA manualmente no Brave.")
     limite = time.monotonic() + timeout
+    ultimo_estado = None
+    observar_em = 0
     while time.monotonic() < limite:
         try:
             leitura = localizar_resultados_busca()
         except ResultadosIndisponiveisError:
+            if aba_busca is not None and time.monotonic() >= observar_em:
+                observar_em = time.monotonic() + 2
+                try:
+                    atual = observar_pagina(aba_busca)
+                except Exception:
+                    atual = "transicao_de_aba"
+                if atual != ultimo_estado:
+                    mensagens = {
+                        "formulario": "Formulário ainda aberto: aguardando a resposta do site, sem repetir uma pesquisa possivelmente recebida.",
+                        "carregando": "Página carregando...",
+                        "captcha": "Possível desafio CAPTCHA visível. Resolva-o manualmente no Brave; a observação continuará.",
+                        "resumo": "Painel de resumo visível. Conferindo os resultados antes de avançar.",
+                        "transicao_de_aba": "Aba em transição; conferindo a nova página de resultados.",
+                    }
+                    print(mensagens.get(atual, "Conferindo o estado atual da página..."))
+                    ultimo_estado = atual
             time.sleep(0.3)
             continue
         estado = conferir_resultados_carregados(leitura, nome)
         if estado is not None:
             pagina = f", página {estado['pagina']}" if estado["pagina"] else ""
             print(f"Página de resultados carregada: {estado['quantidade']} candidatos{pagina}.")
+            leitura["estado_resultados"] = estado
             return leitura
         time.sleep(0.3)
-    raise RuntimeError("Os resultados da consulta não ficaram prontos no prazo. Confira o Brave e eventual CAPTCHA. A pesquisa não foi repetida.")
+    detalhe = " O formulário continuou aberto após o acionamento." if ultimo_estado == "formulario" else ""
+    raise EstadoColetaError("Os resultados da consulta não ficaram prontos no prazo." + detalhe + " Confira o Brave e eventual CAPTCHA. A pesquisa não foi repetida.")

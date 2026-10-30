@@ -14,9 +14,11 @@ class TestIntervaloPaginacao(unittest.TestCase):
           <a data-role="paginacao" onclick="submeterPaginacao(0, 10)" aria-current="page" class="is-disabled is-current">1</a>
           <a data-role="paginacao" onclick="submeterPaginacao(10, 10)" href="javascript:void(0)">2</a>
         </div>'''
-        return {'aba':{'id':'ABA_FICTICIA'},'html':html,'resultados':[
-            {'acao_detalhe':f"javascript:abreDetalhe('K{pagina}','Pessoa',1,)",
-             'nome':f'Pessoa Fictícia {pagina}','descricao':'Descrição fictícia'}]}
+        resultados = [{'acao_detalhe': f"javascript:abreDetalhe('K{pagina}_{n}','Pessoa',1,)",
+                       'nome': f'Pessoa Fictícia {pagina} {n}', 'descricao': 'Descrição fictícia'}
+                      for n in range(10)]
+        html += '<div class="resultado"><ol>' + '<li>Fictício</li>' * 10 + '</ol></div>'
+        return {'aba': {'id': 'ABA_FICTICIA'}, 'html': html, 'resultados': resultados}
 
     def navegar(self, origem, destino):
         antiga,nova=self.leitura(origem),self.leitura(destino)
@@ -25,6 +27,7 @@ class TestIntervaloPaginacao(unittest.TestCase):
              patch.object(fluxo,'localizar_resultados_busca',return_value=nova):
             self.assertEqual(fluxo.navegar_pagina(antiga,destino),nova)
             clicar.assert_called_once()
+            self.assertTrue(clicar.call_args.kwargs['clique_nativo'])
 
     def test_confirma_segunda_pagina_pelo_intervalo(self):
         self.navegar(1,2)

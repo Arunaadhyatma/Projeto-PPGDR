@@ -8,11 +8,18 @@ from coleta.coletar_egressos import (preparar_curriculos, mostrar_resumo, salvar
 from coleta.validacao import (registrar_parecer, verificar_liberacao)
 from coleta.limpeza_validacao import descartar_lote
 from coleta.persistencia_fila import preparar_atualizacao_filas, gravar_atualizacao_filas
-from coleta.conferencia import conferir_conteudo
+from coleta.conferencia import conferir_conteudo, conferir_anomalias_fonte
 from coleta.validacao import ValidacaoPendenteError
+from coleta.rascunho_lote import bloquear_pacotes
 
 
 def revisar_lote(caminho: Path, hash_revisado: str) -> None:
+    # Impede atualizar a evidência enquanto a revisão/salvamento está aberto.
+    with bloquear_pacotes(Path(caminho).parent):
+        _revisar_lote_bloqueado(caminho, hash_revisado)
+
+
+def _revisar_lote_bloqueado(caminho: Path, hash_revisado: str) -> None:
     caminho = Path(caminho)
 
     with caminho.open(encoding="utf-8") as arquivo:
@@ -25,6 +32,10 @@ def revisar_lote(caminho: Path, hash_revisado: str) -> None:
         raise ValueError("Pacote sem identificação do lote.")
 
     print(f"Lote: {lote_id}")
+    for item in conteudo.get("curriculos", []):
+        if isinstance(item, dict):
+            for aviso in conferir_anomalias_fonte(item.get("dados"), item.get("referencia", "curriculo")):
+                print(f"AVISO DA FONTE: {aviso}")
     print("Registre o resultado da revisão realizada no ChatGPT.")
     print()
 

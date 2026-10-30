@@ -66,7 +66,11 @@ def conferir_campos(curriculo, referencia):
                 numerico = campo.startswith(("ano", "mes_", "total_"))
                 if numerico:
                     valido = isinstance(valor, int) and not isinstance(valor, bool)
-                    if campo.startswith("ano"):
+                    if secao == "formacao" and campo == "ano_obtencao":
+                        # É o valor declarado na fonte. Anomalias geram avisos;
+                        # não se apagam valores nem se inferem anos substitutos.
+                        valido = valido and valor >= 0
+                    elif campo.startswith("ano"):
                         valido = valido and 1800 <= valor <= 2199
                     elif campo.startswith("mes_"):
                         valido = valido and 1 <= valor <= 12
@@ -94,6 +98,22 @@ def conferir_campos(curriculo, referencia):
                 if type(mi) is int and type(mf) is int and mi > mf:
                     erros.append(f"{prefixo}: mês de término anterior ao início.")
     return erros
+
+
+def conferir_anomalias_fonte(curriculo, referencia):
+    """Avisos sobre a fonte, distintos de erros de fidelidade da extração."""
+    avisos = []
+    if not isinstance(curriculo, dict) or not isinstance(curriculo.get("formacao"), list):
+        return avisos
+    for numero, formacao in enumerate(curriculo["formacao"], 1):
+        if not isinstance(formacao, dict):
+            continue
+        ano = formacao.get("ano_obtencao")
+        if type(ano) is int and not 1800 <= ano <= 2199:
+            avisos.append(f"{referencia}: formacao, registro {numero}: Ano de Obtenção "
+                          f"declarado na fonte: {ano}, fora do intervalo 1800–2199. "
+                          "Valor preservado sem correção; não determina o ano de egresso nem o período.")
+    return avisos
 
 
 def conferir_evidencia(curriculo, referencia):
@@ -150,6 +170,11 @@ def conferir_evidencia(curriculo, referencia):
                                      r"\.?\s*-\s*([^,.]+)", bruto, re.I)
                 if cabecalho and cabecalho[1].strip() and not registro.get("instituicao"):
                     erros.append(f"{referencia}: orientacoes, registro {numero}: instituição explícita não coletada.")
+                curso_explicito = re.search(
+                    r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
+                    r"Orientação de outra natureza\.?\s*\(\S.*\)\s*-\s*\S", bruto, re.I)
+                if curso_explicito and not registro.get("curso"):
+                    erros.append(f"{referencia}: orientacoes, registro {numero}: curso explícito não coletado.")
         elif nome in ("FormacaoAcademicaTitulacao", "FormacaoAcademicaPosDoutorado", "PremiosTitulos"):
             blocos = container.find_all("div", recursive=False)
             campo = "premios_titulos" if nome == "PremiosTitulos" else "formacao"

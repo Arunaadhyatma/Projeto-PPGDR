@@ -30,6 +30,12 @@ def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], past
     if contexto_lote is not None:
         conteudo["contexto_lote"] = contexto_lote
 
+    from coleta.conferencia import conferir_anomalias_fonte
+    conteudo["avisos_locais"] = [
+        aviso for item in curriculos if isinstance(item, dict)
+        for aviso in conferir_anomalias_fonte(item.get("dados"), item.get("referencia", "curriculo"))
+    ]
+
     pacote = {
         "conteudo": conteudo,
         "hash_conteudo": calcular_hash(conteudo),

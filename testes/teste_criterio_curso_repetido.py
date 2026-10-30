@@ -15,21 +15,22 @@ class TestCriterioCursoRepetido(unittest.TestCase):
 
     def test_html_com_nivel_repetido_passa_sem_alterar_curso(self):
         html = '''<div><a name="FormacaoAcademicaTitulacao"></a><div class="data-cell">
-          <div><div class="layout-cell-pad-5">2000 - 2001</div></div>
+          <div><div class="layout-cell-pad-5">2000 - 2003</div></div>
           <div><div class="layout-cell-pad-5">Mestrado em Mestrado Em Desenvolvimento Regional.<br>
           Fundação Universidade Regional de Blumenau, FURB, Brasil.<br>
-          Título: Pesquisa fictícia, Ano de Obtenção: 2003.</div></div></div></div>'''
+          Título: Pesquisa fictícia, Ano de Obtenção: 2005.</div></div></div></div>'''
         registro = normalizar_formacao(extrair_formacao(html)[0])
         original = deepcopy(registro)
         validar_populacao({"formacao": [registro]})
         confirmacao = validar_formacao_automatica({"formacao": [registro]}, self.criterios)
         self.assertEqual(registro, original)
         self.assertEqual(registro["curso"], "Mestrado Em Desenvolvimento Regional")
-        self.assertEqual(confirmacao["campo_ano_utilizado"], "ano_obtencao")
+        self.assertEqual(confirmacao["campo_ano_utilizado"], "ano_fim")
         self.assertEqual(confirmacao["ano_utilizado"], 2003)
+        self.assertEqual(registro["ano_obtencao"], 2005)
 
-    def test_ano_divergente_continua_bloqueado(self):
-        self.f.update(curso="Mestrado em Desenvolvimento Regional", ano_obtencao=2004)
+    def test_ano_final_ausente_continua_bloqueado(self):
+        self.f.update(curso="Mestrado em Desenvolvimento Regional", ano_fim=None)
         with self.assertRaises(DivergenciaFormacaoError):
             validar_formacao_automatica({"formacao": [self.f]}, self.criterios)
 

@@ -56,11 +56,11 @@ class TestSelecaoAutomatica(unittest.TestCase):
         validar_formacao_automatica(self.curriculo,self.criterios)
 
     def test_formacao_extraida_divergente_bloqueia(self):
-        self.curriculo['formacao'][0]['ano_fim']=2004
+        self.curriculo['formacao'][0]['ano_fim']=None
         with self.assertRaises(RuntimeError):validar_formacao_automatica(self.curriculo,self.criterios)
 
     def simular_fluxo(self, compativel):
-        if not compativel:self.curriculo['formacao'][0]['ano_fim']=2004
+        if not compativel:self.curriculo['formacao'][0]['ano_fim']=None
         decisao={'criterios':self.criterios,'motivo':'Correspondência fictícia'}
         nomes=('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados',
                'selecionar_com_paginacao','abrir_detalhes_candidato','aguardar_detalhes_candidato',
@@ -77,12 +77,21 @@ class TestSelecaoAutomatica(unittest.TestCase):
                 resultado=busca.executar_busca_assistida('Pessoa Fictícia',egresso=self.egresso)
                 self.assertTrue(resultado['selecao_automatica']['formacao_confirmada_no_curriculo'])
                 mocks['fechar_aba_extraida'].assert_called_once()
+                return resultado
             else:
                 with self.assertRaises(RuntimeError):busca.executar_busca_assistida('Pessoa Fictícia',egresso=self.egresso)
                 mocks['fechar_aba_extraida'].assert_not_called()
 
     def test_fluxo_registra_evidencia_apos_confirmacao_da_formacao(self):
         self.simular_fluxo(True)
+
+    def test_fluxo_prossegue_e_registra_turma_diferente_da_lista(self):
+        self.curriculo['formacao'][0]['ano_fim'] = 2002
+        resultado = self.simular_fluxo(True)
+        evidencia = resultado['selecao_automatica']
+        self.assertEqual(evidencia['ano_utilizado'], 2002)
+        self.assertEqual(evidencia['ano_fila_informado'], 2003)
+        self.assertTrue(evidencia['divergencia_ano_fila'])
 
     def test_fluxo_divergente_deixa_aba_aberta_para_conferencia(self):
         self.simular_fluxo(False)

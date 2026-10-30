@@ -22,7 +22,9 @@ from coleta.selecao_resultado import (
 )
 from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
-from coleta.espera_resultados import aguardar_resultados
+from coleta.espera_resultados import aguardar_resultados, SemResultadosError
+from coleta.estado_pagina import EstadoColetaError
+from coleta.procurar_candidato import SemCorrespondenciaError
 from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 
 
@@ -72,6 +74,8 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
         ) from erro
     try:
         acionar_busca(aba, nome)
+    except EstadoColetaError:
+        raise
     except Exception as erro:
         raise PreparacaoBuscaError(
             "Não foi possível confirmar o acionamento da pesquisa. "
@@ -80,7 +84,11 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
         ) from erro
 
     print("2/5 — Aguardando os resultados da consulta.")
-    leitura = aguardar_resultados(nome)
+    leitura = aguardar_resultados(nome, aba_busca=aba)
+    estado = leitura.get("estado_resultados")
+    if (isinstance(estado, dict) and type(estado.get("quantidade")) is int
+            and estado["quantidade"] == 0 and leitura.get("resultados") == []):
+        raise SemResultadosError("Nenhum candidato encontrado nesta consulta concluída.")
     leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, egresso=egresso)
 
     if escolhido is None:
@@ -118,8 +126,10 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
             "formacao_confirmada_no_curriculo": True,
             **confirmacao_formacao,
         }}
-        print("Formação do currículo confirmou o cruzamento com a fila.")
-        print(f"Ano conferido: {confirmacao_formacao['ano_utilizado']} — {confirmacao_formacao['campo_ano_utilizado']}.")
+        print("Nível, curso e instituição confirmados no currículo.")
+        print(f"Fim do período informado no Lattes: {confirmacao_formacao['ano_utilizado']}.")
+        if confirmacao_formacao["divergencia_ano_fila"]:
+            print(f"Ano de egresso na fila: {confirmacao_formacao['ano_fila_informado']}. Campos distintos preservados; essa diferença isolada não reprova o lote.")
     try:
         fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
         print("Aba do currículo encerrada. Extração e HTML preservados em memória.")
@@ -191,13 +201,17 @@ def main(argv=None) -> int:
 
         return 0
 
+    except (SemResultadosError, SemCorrespondenciaError) as erro:
+        print(str(erro))
+        print("Nenhum cadastro, pacote ou CSV foi gravado.")
+        return 0
     except (KeyboardInterrupt, EOFError):
         print("\nOperação cancelada. Nenhum cadastro ou CSV foi gravado.")
         print("Se a geração do pacote começou, confira a pasta de validação.")
         return 130
     except Exception as erro:
         print(f"\nOperação interrompida: {type(erro).__name__}.")
-        if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, ForaDaPopulacaoError)):
+        if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, ForaDaPopulacaoError, EstadoColetaError)):
             print(str(erro))
         print("Confira a última etapa e a página no Brave antes de repetir.")
         print("Nenhuma ação será repetida automaticamente.")

@@ -55,7 +55,20 @@ def localizar_pagina_busca() -> tuple[dict, str]:
 def preparar_nova_consulta(*, timeout=10) -> dict:
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise ValueError("Informe um limite positivo.")
-    aba, estado = localizar_pagina_busca()
+    try:
+        aba, estado = localizar_pagina_busca()
+    except PaginaEmTransicaoError:
+        print("Aguardando estabilizar a aba de busca antes de iniciar a próxima pessoa...")
+        limite_inicial = time.monotonic() + timeout
+        while time.monotonic() < limite_inicial:
+            time.sleep(0.2)
+            try:
+                aba, estado = localizar_pagina_busca()
+                break
+            except PaginaEmTransicaoError:
+                continue
+        else:
+            raise NovaConsultaError("A aba de busca não estabilizou no prazo; nenhum clique enviado.") from None
     if estado == "formulario":
         return aba
     script = r"""

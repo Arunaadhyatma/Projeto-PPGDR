@@ -208,7 +208,10 @@ def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA, 
                         break
             except Exception as erro:
                 raise AcionamentoIncertoError("O clique pode ter ocorrido. Aguardar a aba sem repetir.") from erro
-            return {"abertura_acionada": True}
+            confirmado = {"abertura_acionada": True}
+            if valor.get("rastrear_clique") is True:
+                confirmado["rastrear_clique"] = True
+            return confirmado
 
     finally:
         conexao.close(timeout=0)

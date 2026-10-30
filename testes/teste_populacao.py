@@ -117,7 +117,8 @@ class TestAutomacaoPopulacao(unittest.TestCase):
         candidatos = [{**self.egresso, "id_fila": f"MES_{n:04d}", "status_coleta": "pendente"} for n in (1, 2)]
         erro = ForaDaPopulacaoError("Mestrado não confirmado")
         erro.aba_encerrada = True
-        with patch.object(lote, "preparar_nova_consulta"), \
+        with patch.object(lote, "localizar_rascunho", return_value=None), \
+                patch.object(lote, "preparar_nova_consulta"), \
                 patch.object(lote, "executar_busca_assistida", side_effect=[erro, {"id_lattes": "1234567890123456"}]), \
                 patch.object(lote, "preparar_pacote_validacao", return_value=Path("ficticio.json")) as gerar, \
                 patch("builtins.input", side_effect=AssertionError("Não deve pedir entrada")), patch("builtins.print"):

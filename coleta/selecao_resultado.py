@@ -75,7 +75,11 @@ class DivergenciaFormacaoError(RuntimeError):
 
 
 def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
-    """Bloqueia a seleção automática se a formação extraída não a confirmar."""
+    """Confere a formação e registra o fim do período, sem redefinir a coorte.
+
+    Ano de egresso, fim do período e obtenção são distintos. O ano da lista é uma
+    referência de origem: divergência com o término é registrada, não rejeitada.
+    """
     anos_comparados = []
     for formacao in curriculo.get("formacao", []):
         if (
@@ -85,13 +89,14 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
             and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
             and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
         ):
-            campo = "ano_obtencao" if formacao.get("ano_obtencao") is not None else "ano_fim"
+            campo = "ano_fim"
             ano = formacao.get(campo)
-            if isinstance(ano, int) and not isinstance(ano, bool):
+            if isinstance(ano, int) and not isinstance(ano, bool) and 1800 <= ano <= 2199:
                 anos_comparados.append(f"{ano} ({campo})")
-                if ano == criterios["ano_conclusao"]:
-                    return {"campo_ano_utilizado": campo, "ano_utilizado": ano,
-                            "ano_fim_periodo": formacao.get("ano_fim")}
+                return {"campo_ano_utilizado": campo, "ano_utilizado": ano,
+                        "ano_fim_periodo": formacao.get("ano_fim"),
+                        "ano_fila_informado": criterios["ano_conclusao"],
+                        "divergencia_ano_fila": ano != criterios["ano_conclusao"]}
             else:
                 anos_comparados.append(f"ausente ou inválido ({campo})")
     detalhe = (
@@ -140,6 +145,8 @@ def confirmar_candidato(
     for numero, candidato in enumerate(resultados, start=1):
         print()
         print(f"{numero}. {candidato['nome']}")
+        if "pagina_resultado" in candidato:
+            print(f"Página de origem: {candidato['pagina_resultado']}")
         print(candidato["descricao"])
 
     print()

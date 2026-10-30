@@ -70,7 +70,7 @@ class TestCliqueBuscar(unittest.TestCase):
              patch("builtins.print"):
             self.assertIsNone(fluxo.executar_busca_assistida("Pessoa Fictícia", aba_busca=self.aba))
         executar.assert_called_once()
-        aguardar.assert_called_once_with("Pessoa Fictícia")
+        aguardar.assert_called_once_with("Pessoa Fictícia", aba_busca=self.aba)
 
 
 if __name__ == "__main__":

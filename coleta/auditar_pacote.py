@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from coleta.conferencia import conferir_conteudo
+from coleta.conferencia import conferir_conteudo, conferir_anomalias_fonte
 from coleta.validacao import calcular_hash
 
 
@@ -16,7 +16,9 @@ def auditar_pacote(caminho):
     erros_locais = conteudo.get("erros_locais")
     erros = list(erros_locais) if isinstance(erros_locais, list) else ["Lista de erros locais inválida."]
     erros.extend(conferir_conteudo(conteudo))
-    return {"lote_id": conteudo.get("lote_id"), "hash_conteudo": pacote["hash_conteudo"],
+    avisos = [aviso for item in conteudo["curriculos"] if isinstance(item, dict)
+              for aviso in conferir_anomalias_fonte(item.get("dados"), item.get("referencia", "curriculo"))]
+    return {"avisos": avisos, "lote_id": conteudo.get("lote_id"), "hash_conteudo": pacote["hash_conteudo"],
             "erros": list(dict.fromkeys(erros)), "total_curriculos": len(conteudo["curriculos"])}
 
 
@@ -31,6 +33,8 @@ def main(argv=None):
         return 1
     print(f"Currículos conferidos: {resultado['total_curriculos']}")
     print(f"Hash: {resultado['hash_conteudo']}")
+    for aviso in resultado["avisos"]:
+        print(f"AVISO DA FONTE: {aviso}")
     for erro in resultado["erros"]:
         print(erro)
     if resultado["erros"]:

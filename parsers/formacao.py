@@ -91,10 +91,12 @@ def extrair_formacao(html: str) -> list[dict]:
                 None,
             )
 
+            # Preserva o inteiro declarado, inclusive anômalo; a conferência
+            # sinaliza a fonte sem substituir pelo período ou pelo ano da fila.
             anos_obtencao = set()
             for linha in linhas[2:]:
                 obtencao = re.search(
-                    r"(?:^|,\s*)Ano de Obtenção:\s*((?:19|20)\d{2})\.?\s*$",
+                    r"(?:^|,\s*)Ano de Obtenção:\s*([0-9]+)\.?\s*$",
                     linha,
                     flags=re.IGNORECASE,
                 )

@@ -2,6 +2,7 @@ import re
 import json
 import warnings
 import time
+from uuid import uuid4
 
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -201,6 +202,7 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
 
     nome_esperado = " ".join(nome_esperado.split())
     nome_json = json.dumps(nome_esperado, ensure_ascii=True)
+    operacao = uuid4().hex
 
     script = r"""
     (() => {
@@ -208,6 +210,9 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
             throw new Error("A aba mudou de endereço.");
         }
 
+        if (document.readyState !== "complete" || typeof buscar !== "function") {
+            return {pagina_preparando: true};
+        }
         const formulario = document.querySelector("#busca_simples");
 
         if (
@@ -258,7 +263,7 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
         if (botao.textContent.replace(/\s+/g, " ").trim() !== "Buscar") {
             throw new Error("O botão principal não corresponde à busca.");
         }
-        botao.scrollIntoView({block: "center", inline: "nearest"});
+        botao.scrollIntoView({behavior: "instant", block: "center", inline: "nearest"});
         const retangulo = botao.getBoundingClientRect();
         const x = retangulo.left + retangulo.width / 2;
         const y = retangulo.top + retangulo.height / 2;
@@ -266,24 +271,64 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
         if (!atingido || !(atingido === botao || botao.contains(atingido))) {
             return {botao_encoberto: true};
         }
-        // O clique é enviado pelo CDP depois destas conferências.
-        return {pronto_para_clique: true, x, y};
+        const anterior = window.__ppgdr_busca;
+        if (__REPETICAO__ && (!anterior || anterior.operacao !== __OPERACAO__ || anterior.botao !== botao)) {
+            return {estado_incerto: true};
+        }
+        if (anterior && anterior.operacao === __OPERACAO__ && anterior.recebido) {
+            return {clique_ja_recebido: true};
+        }
+        if (!anterior || anterior.operacao !== __OPERACAO__) {
+            const registro = {operacao: __OPERACAO__, recebido: false, botao};
+            window.__ppgdr_busca = registro;
+            botao.addEventListener('click', evento => {
+                if (evento.isTrusted) registro.recebido = true;
+            }, {capture: true});
+        }
+        return {pronto_para_clique: true, x, y, rastrear_clique: true};
     })()
-    """.replace("__NOME_JSON__", nome_json)
+    """.replace("__NOME_JSON__", nome_json).replace("__OPERACAO__", json.dumps(operacao))
 
-    try:
-        resultado = executar_script_busca(aba, script, clique_nativo=True)
-    except AcionamentoIncertoError:
-        print("A resposta do clique em Buscar não foi confirmada. Aguardando os resultados, sem repetir o clique.")
-        return {"acionamento_incerto": True}
+    from coleta.estado_pagina import conferir_recebimento, EstadoColetaError
+    limite = time.monotonic() + 30
+    tentativas = 0
+    aviso = False
+    while time.monotonic() < limite:
+        try:
+            resultado = executar_script_busca(aba, script.replace("__REPETICAO__", "true" if tentativas else "false"), clique_nativo=True)
+        except AcionamentoIncertoError:
+            print("A resposta do clique em Buscar não foi confirmada. Aguardando os resultados, sem repetir o clique.")
+            return {"acionamento_incerto": True}
+        if isinstance(resultado, dict) and resultado.get("pagina_preparando") is True:
+            if not aviso:
+                print("Aguardando a página e a função Buscar ficarem prontas; nenhum clique enviado.")
+                aviso = True
+            time.sleep(0.25)
+            continue
+        if isinstance(resultado, dict) and (resultado.get("estado_incerto") or resultado.get("clique_ja_recebido")):
+            return {"acionamento_incerto": True}
+        if isinstance(resultado, dict) and resultado.get("botao_encoberto") is True:
+            raise EstadoColetaError("O botão Buscar está encoberto; nenhum clique efetuado. Confira o Brave e eventual CAPTCHA.")
+        if not isinstance(resultado, dict) or resultado.get("abertura_acionada") is not True:
+            raise RuntimeError("O acionamento da busca não foi confirmado.")
+        tentativas += 1
+        if resultado.get("rastrear_clique") is True:
+            try:
+                recebido = conferir_recebimento(aba, operacao)
+                if recebido is False:
+                    time.sleep(0.15)
+                    recebido = conferir_recebimento(aba, operacao)
+            except Exception:
+                recebido = None
+            if recebido is False:
+                if tentativas < 2:
+                    print("O botão não recebeu o clique. Reposicionando e conferindo antes de uma única recuperação.")
+                    continue
+                raise EstadoColetaError("O botão Buscar não recebeu o clique após a recuperação. Lote interrompido para conferência.")
+        print("Clique em Buscar enviado. Conferindo a página de resultados.")
+        return {"acionado": True}
+    raise EstadoColetaError("A página ou a função Buscar não ficou pronta no prazo. Nenhuma pesquisa foi repetida às cegas.")
 
-    if isinstance(resultado, dict) and resultado.get("botao_encoberto") is True:
-        raise RuntimeError("O botão Buscar está encoberto; nenhum clique efetuado.")
-    if not isinstance(resultado, dict) or resultado.get("abertura_acionada") is not True:
-        raise RuntimeError("O acionamento da busca não foi confirmado.")
-
-    print("Clique em Buscar solicitado. Aguardando os resultados da consulta.")
-    return {"acionado": True}
 
 def ler_resultados_busca(aba: dict) -> dict:
     """

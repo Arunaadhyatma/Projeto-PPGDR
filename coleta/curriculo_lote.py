@@ -3,6 +3,7 @@ import time
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
+from websocket import WebSocketTimeoutException
 
 from coleta.cdp_lattes import ler_html_aba
 from coleta.abas_lote import localizar_nova_aba_curriculo
@@ -122,7 +123,13 @@ def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, 
             print("Nova aba de currículo identificada. Aguardando carregamento e conferência do nome...")
             print("Resolva eventual CAPTCHA manualmente no Brave.")
             aba_anunciada = True
-        documento = ler_html_aba(aba, incluir_estado=True)
+        try:
+            documento = ler_html_aba(aba, incluir_estado=True)
+        except (TimeoutError, WebSocketTimeoutException):
+            # Repete somente a leitura dentro do prazo. Não reabre o currículo.
+            print("Leitura temporariamente indisponível; conferindo novamente a mesma etapa, sem reabrir o currículo.")
+            time.sleep(0.3)
+            continue
         if documento["estado"] != "complete":
             time.sleep(0.3)
             continue

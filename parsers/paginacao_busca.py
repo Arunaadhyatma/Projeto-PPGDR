@@ -16,21 +16,26 @@ def extrair_paginacao_busca(html: str) -> dict:
             raise ValueError("Página atual inválida no formulário.")
         atuais.add(int(valor))
 
-    for link in soup.select('.paginacao a[data-role="paginacao"]'):
+    controles = sorted(soup.select('.paginacao a[data-role="paginacao"]'),
+                       key=lambda x: not x.get_text(" ", strip=True).isdigit())
+    for link in controles:
         rotulo = link.get_text(" ", strip=True)
-        if not re.fullmatch(r"[0-9]+", rotulo):
-            continue  # Anterior/próximo não são páginas numeradas.
-        numero = int(rotulo)
+        numerico = bool(re.fullmatch(r"[0-9]+", rotulo))
+        if not numerico and rotulo.casefold() not in {"próximo", "proximo", "próxima", "anterior"}:
+            continue
         acao = link.get("onclick", "").strip()
         correspondencia = re.fullmatch(
             r"submeterPaginacao\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)", acao
         )
-        if numero < 1 or correspondencia is None:
+        if correspondencia is None:
             raise ValueError("Controle de página não reconhecido.")
         inicio, quantidade = map(int, correspondencia.groups())
+        numero = int(rotulo) if numerico else (inicio // quantidade + 1 if quantidade else 0)
+        if numero < 1:
+            raise ValueError("Controle de página não reconhecido.")
         if quantidade < 1 or inicio != (numero - 1) * quantidade:
             raise ValueError("Número e intervalo da página são incompatíveis.")
-        atual = link.get("aria-current") == "page" or "is-current" in link.get("class", [])
+        atual = numerico and (link.get("aria-current") == "page" or "is-current" in link.get("class", []))
         if atual:
             atuais.add(numero)
         registro = {"numero": numero, "inicio": inicio, "quantidade": quantidade,
@@ -38,7 +43,8 @@ def extrair_paginacao_busca(html: str) -> dict:
         if numero in paginas:
             # Espaços no atributo não mudam o destino. Estados conflitantes sim.
             anterior = paginas[numero]
-            if any(anterior[k] != registro[k] for k in ("inicio", "quantidade", "atual")):
+            comparar = ("inicio", "quantidade", "atual") if numerico else ("inicio", "quantidade")
+            if any(anterior[k] != registro[k] for k in comparar):
                 raise ValueError("Os controles duplicados da página são incompatíveis.")
         else:
             paginas[numero] = registro

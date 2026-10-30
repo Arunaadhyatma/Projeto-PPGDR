@@ -58,18 +58,24 @@ def navegar_pagina(leitura, destino, *, timeout=10):
           JSON.stringify(links) !== JSON.stringify(e.links))
         return {erro: true};
       const botoes = Array.from(document.querySelectorAll('.paginacao a[data-role="paginacao"]'))
-        .filter(a => a.textContent.trim() === String(e.destino) &&
+        .filter(a => (a.textContent.trim() === String(e.destino) ||
+          ['próximo','proximo','próxima','anterior'].includes(a.textContent.trim().toLowerCase())) &&
           a.getAttribute('onclick') === e.acao && e.destino !== e.pagina &&
           a.getClientRects().length > 0 && getComputedStyle(a).visibility === 'visible');
       if (!botoes.length) return {erro: true};
       // O destino foi conferido pelo intervalo, não pelo destaque desatualizado.
       // A página 1 mantém onclick mesmo quando o site remove seu href.
-      botoes[0].click(); // Topo e rodapé representam a mesma ação: clica uma vez.
-      return {acionado: true};
+      const botao = botoes[0];
+      if (document.readyState !== 'complete' || typeof submeterPaginacao !== 'function') return {erro: true};
+      botao.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'});
+      const r=botao.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+      const atingido=document.elementFromPoint(x,y);
+      if (!atingido || !(atingido===botao || botao.contains(atingido))) return {erro:true};
+      return {pronto_para_clique:true,x,y};
     })()
     """.replace("__ESPERADO__", json.dumps(esperado, ensure_ascii=True))
     try:
-        retorno = executar_script_busca(leitura["aba"], script)
+        retorno = executar_script_busca(leitura["aba"], script, clique_nativo=True)
     except RuntimeError:
         retorno = None  # A navegação pode destruir o contexto. Não repete clique.
     if isinstance(retorno, dict) and retorno.get("erro"):
@@ -85,6 +91,10 @@ def navegar_pagina(leitura, destino, *, timeout=10):
         if consulta_html(nova["html"]) != consulta:
             raise RuntimeError("A consulta mudou durante a paginação.")
         if extrair_paginacao_busca(nova["html"])["pagina_atual"] == destino:
+            if BeautifulSoup(nova["html"], "html.parser").select_one('.tit_form') is not None:
+                if conferir_resultados_carregados(nova, consulta.strip().strip("'\"").strip()) is None:
+                    time.sleep(0.2)
+                    continue
             return nova
         time.sleep(0.2)
     raise RuntimeError("A página solicitada não ficou pronta. Confira o Brave; o clique não foi repetido.")
@@ -111,6 +121,19 @@ def busca_completa_em_uma_pagina(leitura, nome):
 def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None):
     if egresso is not None and normalizar_nome(egresso.get("nome_busca", "")) != normalizar_nome(nome):
         raise ValueError("A consulta não corresponde ao nome da fila.")
+    if "html" in leitura:
+        estado = conferir_resultados_carregados(leitura, nome)
+        paginacao = extrair_paginacao_busca(leitura["html"])
+        varias_paginas = (estado is not None and paginacao["paginas"]
+                          and paginacao["total_resultados"]
+                          and paginacao["total_resultados"] > estado["quantidade"])
+        lista_completa = (len(leitura["resultados"]) > 1
+                         and busca_completa_em_uma_pagina(leitura, nome))
+        if varias_paginas or lista_completa:
+            from coleta.procurar_candidato import procurar_candidato
+            return procurar_candidato(leitura, nome,
+                navegar=lambda atual, destino: navegar_pagina(atual, destino, timeout=60),
+                selecionar=selecionar, egresso=egresso)
     while True:
         # Leituras antigas sem HTML continuam compatíveis com a seleção simples.
         if "html" in leitura:

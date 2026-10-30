@@ -56,7 +56,7 @@ def _extrair_curso(texto: str) -> str | None:
     # interpretar parênteses do título como curso. Usa a última ocorrência.
     cabecalho_outras = r"^Orientação de outra natureza\.?"
     outras = list(re.finditer(
-        cabecalho_outras + r"\s*\(([^()]+)\)\s*-\s*\S",
+        cabecalho_outras + r"\s*\(((?:[^()]|\([^()]*\))+)\)\s*-\s*\S",
         texto,
         flags=re.IGNORECASE,
     ))
