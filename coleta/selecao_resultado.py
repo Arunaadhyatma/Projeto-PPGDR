@@ -1,6 +1,7 @@
 from copy import deepcopy
 import re
 import unicodedata
+from coleta.populacao import curso_e_desenvolvimento_regional
 
 INSTITUICOES_FURB = {
     "fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
@@ -14,8 +15,9 @@ def _normalizar_correspondencia(texto: str) -> str:
 def avaliar_correspondencias(resultados: list[dict], egresso: dict, *, busca_completa: bool) -> dict:
     """Avalia a descrição da busca sem abrir páginas, selecionar ou salvar.
 
-    A descrição pode omitir o mestrado de quem já tem doutorado. Ausência
-    de evidência completa exige escolha manual, não exclusão do candidato.
+    A descrição pode omitir o mestrado de quem já tem doutorado. Nome exato
+    único na busca completa permite abrir para verificar, nunca aprovar a formação.
+    Homônimos ou busca incompleta mantêm a escolha manual.
     """
     def manual(motivo):
         return {"estado": "manual", "motivo": motivo, "candidato": None}
@@ -50,6 +52,12 @@ def avaliar_correspondencias(resultados: list[dict], egresso: dict, *, busca_com
         if evidencia["instituicao"] in INSTITUICOES_FURB and int(evidencia["ano"]) == ano:
             compativeis.append(candidato)
     if len(compativeis) != 1:
+        nomes_exatos = [c for c in resultados if _normalizar_correspondencia(c["nome"]) == _normalizar_correspondencia(nome)]
+        if len(nomes_exatos) == 1 and not compativeis:
+            return {"estado": "automatico", "motivo": "Nome exato único na busca completa; formação será verificada no currículo.",
+                    "candidato": deepcopy(nomes_exatos[0]),
+                    "criterios": {"nome": nome, "nivel_formacao": nivel, "curso": "Desenvolvimento Regional",
+                                  "instituicao": "FURB", "ano_conclusao": ano}}
         return manual("Não há uma única correspondência completa com a fila.")
     if nomes_incompletos:
         return manual("Há homônimo cuja descrição não permite conferir a formação esperada.")
@@ -73,7 +81,7 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
         if (
             _normalizar_correspondencia(formacao.get("tipo_formacao") or "")
                 == _normalizar_correspondencia(criterios["nivel_formacao"])
-            and _normalizar_correspondencia(formacao.get("curso") or "") == "desenvolvimento regional"
+            and curso_e_desenvolvimento_regional(formacao.get("curso"), criterios["nivel_formacao"])
             and _normalizar_correspondencia(formacao.get("instituicao") or "") in INSTITUICOES_FURB
             and _normalizar_correspondencia(formacao.get("situacao") or "") == "concluida"
         ):

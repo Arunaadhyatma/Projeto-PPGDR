@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import formacao_elegivel
 import json
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from coleta import revisar_lote as revisao
 from coleta.validacao import (ValidacaoPendenteError, calcular_hash, criar_parecer_pendente)
+from coleta.validacoes_locais import CAMPOS_LISTAS
 
 
 class TestRevisarLote(unittest.TestCase):
@@ -17,8 +19,11 @@ class TestRevisarLote(unittest.TestCase):
         self.pasta = Path(temporaria.name)
         self.caminho = self.pasta / "lote_ficticio.json"
 
-        self.dados = {"referencia_ficticia": "curriculo_001"}
+        self.dados = {campo: [] for campo in CAMPOS_LISTAS}
+        self.dados.update(id_lattes="1234567890123456", resumo_curriculo=None,
+                          ultima_atualizacao_lattes=None)
 
+        self.dados["formacao"] = [formacao_elegivel()]
         self.conteudo = {
             "versao": 1,
             "lote_id": "lote_ficticio",
@@ -26,6 +31,7 @@ class TestRevisarLote(unittest.TestCase):
                 "referencia": "curriculo_001",
                 "dados": self.dados,
                 "html": "<p>Conteúdo fictício.</p>",
+                "contagens": {campo: len(self.dados[campo]) for campo in CAMPOS_LISTAS},
             }],
             "erros_locais": [],
         }

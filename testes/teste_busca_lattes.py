@@ -234,7 +234,7 @@ class TestAcionarBusca(unittest.TestCase):
         with patch.object(
             busca_lattes,
             "executar_script_busca",
-            return_value={"acionado": True},
+            return_value={"abertura_acionada": True},
         ) as executar:
             resultado = busca_lattes.acionar_busca(
                 self.aba,
@@ -242,6 +242,7 @@ class TestAcionarBusca(unittest.TestCase):
             )
 
         executar.assert_called_once()
+        self.assertEqual(executar.call_args.kwargs, {"clique_nativo": True})
         aba, script = executar.call_args.args
 
         self.assertEqual(aba, self.aba)

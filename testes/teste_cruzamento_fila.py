@@ -37,18 +37,18 @@ class TestCruzamentoFila(unittest.TestCase):
 
     def test_doutor_nao_e_descartado_como_nao_egresso(self):
         self.candidato['descricao']='Doutorado em Outra Área pela Universidade Fictícia, Brasil(2010)'
-        self.assertEqual(self.avaliar()['estado'],'manual')
+        self.assertEqual(self.avaliar()['estado'],'automatico')
 
-    def test_ano_divergente_exige_manual(self):
-        self.assertEqual(self.avaliar(egresso={**self.egresso,'ano_defesa_informado':2004})['estado'],'manual')
+    def test_ano_da_lista_divergente_exige_confirmacao_no_curriculo(self):
+        self.assertEqual(self.avaliar(egresso={**self.egresso,'ano_defesa_informado':2004})['estado'],'automatico')
 
-    def test_instituicao_divergente_exige_manual(self):
+    def test_instituicao_da_lista_nao_substitui_conferencia_final(self):
         self.candidato['descricao']=self.candidato['descricao'].replace('Fundação Universidade Regional de Blumenau','Universidade Fictícia')
-        self.assertEqual(self.avaliar()['estado'],'manual')
+        self.assertEqual(self.avaliar()['estado'],'automatico')
 
     def test_curso_semelhante_nao_e_equivalente(self):
         self.candidato['descricao']=self.candidato['descricao'].replace('Desenvolvimento Regional','Desenvolvimento Regional e Meio Ambiente')
-        self.assertEqual(self.avaliar()['estado'],'manual')
+        self.assertEqual(self.avaliar()['estado'],'automatico')
 
     def test_nome_abreviado_nao_e_equivalente(self):
         self.candidato['nome']='Pessoa F.'

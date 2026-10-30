@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import formacao_elegivel
 import unittest
 from unittest.mock import Mock, patch, call
 
@@ -41,7 +42,7 @@ class TestConfirmacaoResumo(unittest.TestCase):
         mocks['selecionar_com_paginacao'].return_value=(self.leitura,self.candidato)
         mocks['aguardar_detalhes_candidato'].return_value=conferencia
         mocks['confirmar_resumo_candidato'].return_value=aprovado
-        mocks['aguardar_curriculo_confirmado'].return_value=({'id':'NOVA'},{'html_validacao':'Fictício'})
+        mocks['aguardar_curriculo_confirmado'].return_value=({'id':'NOVA'},{'html_validacao':'Fictício','formacao':[formacao_elegivel()]})
         ordem=Mock()
         for nome in ('abrir_detalhes_candidato','aguardar_detalhes_candidato','aguardar_previa_candidato',
                      'confirmar_resumo_candidato','acionar_abertura_curriculo'):

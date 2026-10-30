@@ -1,3 +1,4 @@
+from tratamento.gravacao import transacao_gravacao
 from coleta.navegador_lattes import (
     coletar_curriculos_abertos
 )
@@ -35,10 +36,14 @@ def preparar_curriculos(curriculos: list[dict]) -> list[dict]:
     preparados = []
 
     ids_reservados = set()
+    ids_lattes = set()
 
     for curriculo in curriculos:
 
         id_lattes = curriculo["id_lattes"]
+        if id_lattes in ids_lattes:
+            raise ValueError("O lote contém currículo repetido.")
+        ids_lattes.add(id_lattes)
         cadastro = buscar_por_id_lattes(id_lattes)
 
         if cadastro:
@@ -97,30 +102,31 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
 
 def salvar_curriculos(curriculos: list[dict]) -> None:
 
-    for curriculo in curriculos:
+    with transacao_gravacao():
+        for curriculo in curriculos:
 
-        id_pesquisa = curriculo["id_pesquisa"]
+            id_pesquisa = curriculo["id_pesquisa"]
 
-        # Somente esta camada recebe o ID Lattes.
-        if curriculo["novo_cadastro"]:
-            cadastrar_identificador(
-                id_pesquisa=id_pesquisa,
-                id_lattes=curriculo["id_lattes"]
-            )
+            # Somente esta camada recebe o ID Lattes.
+            if curriculo["novo_cadastro"]:
+                cadastrar_identificador(
+                    id_pesquisa=id_pesquisa,
+                    id_lattes=curriculo["id_lattes"]
+                )
 
-        resultado_analitico = {
-            "formacao": curriculo["formacao"],
-            "atuacao_profissional": curriculo["atuacao_profissional"],
-            "atividades_profissionais": curriculo["atividades_profissionais"],
-            "producoes_academicas": curriculo["producoes_academicas"],
-            "citacoes": curriculo["citacoes"],
-            "orientacoes": curriculo["orientacoes"],
-            "premios_titulos": curriculo["premios_titulos"],
-            "resumo_curriculo": curriculo["resumo_curriculo"],
-            "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
-        }
+            resultado_analitico = {
+                "formacao": curriculo["formacao"],
+                "atuacao_profissional": curriculo["atuacao_profissional"],
+                "atividades_profissionais": curriculo["atividades_profissionais"],
+                "producoes_academicas": curriculo["producoes_academicas"],
+                "citacoes": curriculo["citacoes"],
+                "orientacoes": curriculo["orientacoes"],
+                "premios_titulos": curriculo["premios_titulos"],
+                "resumo_curriculo": curriculo["resumo_curriculo"],
+                "ultima_atualizacao_lattes": curriculo["ultima_atualizacao_lattes"]
+            }
 
-        salvar_coleta(id_pesquisa, resultado_analitico)
+            salvar_coleta(id_pesquisa, resultado_analitico)
 
 
 def main():

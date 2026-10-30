@@ -29,6 +29,8 @@ Os atalhos são carregados por sessão. Não exigem alteração do perfil pessoa
 | `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos |
 | `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento |
 | `testar-scraper` | Executar a suíte completa |
+| `auditar-lote -Pacote <caminho>` | Conferir integridade, campos, contagens e correspondência com o HTML |
+| `reprocessar-lote -Pacote <caminho>` | Gerar novo pacote pendente a partir do HTML preservado |
 
 ## 1. Abrir os currículos
 
@@ -100,9 +102,23 @@ Anexe o JSON escolhido e solicite a revisão seguindo o campo `instrucao_revisao
 
 O envio ao ChatGPT é manual. O pacote contém dados pessoais e HTML real; compartilhe-o somente no contexto autorizado da pesquisa.
 
-As validações locais atuais verificam a estrutura externa: campos obrigatórios, listas de registros, formato do ID Lattes, tipo do resumo, data de atualização e presença do HTML. Elas ainda não validam integralmente os campos internos nem a correspondência das contagens com o HTML. Ausência de registros não é, por si só, um erro.
+As validações locais verificam estrutura externa, campos internos e tipos, categorias de produção, datas, ordem dos períodos, identidade, currículos duplicados, reextração do HTML e cobertura das sete dimensões. Antes de registrar uma aprovação, o programa refaz a validação e confere contagens, referências e origem na fila, inclusive em pacotes antigos. Ausência de registros ou de um campo não declarado no HTML não é, por si só, um erro. A concordância com o extrator não comprova sozinha a correção semântica; a revisão do HTML continua necessária.
 
 Se houver divergência, corrija o código, execute os testes e gere um novo pacote. Não edite o conteúdo do JSON aprovado: a aprovação é vinculada ao hash daquele conteúdo.
+
+Para conferir sem alterar o pacote ou os dados:
+
+```powershell
+auditar-lote -Pacote "dados/validacao/lote_<identificador>.json"
+```
+
+Para corrigir a extração usando o HTML que já foi coletado, sem repetir as buscas:
+
+```powershell
+reprocessar-lote -Pacote "dados/validacao/lote_<identificador>.json"
+```
+
+O comando informa o caminho de um novo pacote pendente, com novo hash. O original, os CSVs, o cadastro e as filas permanecem preservados. Envie o novo pacote para revisão. Sem os atalhos, use `python -m coleta.auditar_pacote <pacote>` e `python -m coleta.reprocessar_pacote <pacote>`. Reimporte o módulo PowerShell após atualizar o programa para carregar os novos atalhos.
 
 ## 4. Registrar o parecer e decidir sobre o salvamento
 
@@ -141,7 +157,7 @@ Manter o pacote para retomar depois? [S/N]:
 
 Qualquer resposta diferente de `S` na confirmação de salvamento cancela a gravação. Na pergunta de retenção, somente `N` explícito exclui os arquivos.
 
-Atualmente os pacotes e revisões também permanecem após um salvamento bem-sucedido; não há limpeza automática desse caminho. O salvamento dos vários CSVs não é transacional: se falhar após começar a gravação, confira os arquivos antes de repetir.
+Os pacotes e revisões permanecem após um salvamento bem-sucedido. Os arquivos são serializados antes da substituição e cada substituição é atômica. Uma falha tratável ou Ctrl+C durante o salvamento tenta restaurar os CSVs, cadastro e filas já modificados naquele lote. Um bloqueio impede dois salvamentos simultâneos pelo comando de revisão. Se a restauração falhar, o programa identifica os arquivos que exigem conferência. Encerramento forçado ou queda de energia entre arquivos ainda pode deixar gravação parcial: confira os arquivos e use a reconciliação da fila quando aplicável antes de repetir.
 
 ## Dados coletados e persistência
 
@@ -188,3 +204,41 @@ python -m unittest discover -s testes -p "teste_*.py"
 Os testes usam dados fictícios e diretórios temporários para verificar parsers, normalização, conexão, pseudonimização, persistência, geração de pacotes, hashes, registro de pareceres, bloqueios de salvamento e descarte. Nenhum currículo real deve ser incluído como fixture.
 
 Após concluir uma funcionalidade, executar a suíte e revisar as alterações, faça commit e push antes de iniciar a próxima.
+
+
+## Abertura automática do currículo
+
+Após a confirmação do resumo no terminal, o programa confere a prévia e a função
+interna de abertura, verifica se o botão está visível e desobstruído e envia um
+clique de mouse pelo navegador. Em seguida, observa a nova aba e confere a identidade
+antes de extrair. Uma resposta perdida do clique não provoca outro clique automático.
+CAPTCHA, mudança de candidato e abertura ambígua interrompem a confirmação da coleta.
+A correção de 29/10/2026 foi exercitada no Brave com abertura, identificação,
+extração, validação e fechamento somente da nova aba, sem salvar dados.
+
+
+## População da pesquisa e seleção automática
+
+Somente são incluídos currículos com **mestrado concluído em Desenvolvimento
+Regional na FURB**, declarado na formação acadêmica. Doutorado, vínculo com a
+FURB ou menção no resumo não substituem esse requisito. Um doutor pode ser
+incluído se também tiver o mestrado exigido. As demais dimensões de seu currículo
+continuam sendo coletadas normalmente.
+
+Na busca por pessoa da fila, um nome exato único na busca completa é aberto
+para verificação automática. Nesse caso não é pedida confirmação do resumo.
+A descrição da lista pode mostrar apenas o doutorado; isso não exclui a pessoa
+nem comprova seu mestrado. Homônimos, nomes divergentes ou busca incompleta
+mantêm a escolha manual. O critério de inclusão é aplicado também à escolha manual,
+à leitura de abas abertas e antes da aprovação/salvamento dos pacotes.
+
+O cruzamento de nível e ano com a fila continua sendo uma conferência adicional,
+usando o ano de obtenção quando declarado. Uma divergência nesse cruzamento
+interrompe a operação para conferência. O critério de mestrado também vale se a
+fila selecionada for a de doutorado.
+
+Quando a identidade está confirmada mas o mestrado não é comprovado, o programa
+fecha apenas a nova aba e continua o lote sem incluir esse currículo. A pessoa
+fica como `formacao_nao_confirmada` no contexto do lote; a fila não é marcada como
+coletada ou não localizada. Falha no fechamento impede avançar com estado incerto.
+Aprovação por hash e confirmação de salvamento permanecem obrigatórias.

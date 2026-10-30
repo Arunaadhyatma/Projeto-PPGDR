@@ -133,6 +133,8 @@ def extrair_curso(texto: str) -> str | None:
         r"Curso técnico/profissionalizante em (.+?)\.",
         r"Mestrado em andamento em (.+?)\.",
         r"Mestrado em (.+?)\.",
+        r"Doutorado em andamento em (.+?)\.",
+        r"(?:Doutorado|Mestrado) interrompido em \d{4} em (.+?)\.",
         r"Doutorado em (.+?)\.",
         r"Especialização em (.+?)\.",
         r"Aperfeiçoamento em (.+?)\.",
@@ -204,7 +206,7 @@ def extrair_dados_vinculo(texto: str) -> dict:
         texto, flags=re.IGNORECASE)
 
     if match_vinculo:
-        resultado["vinculo"] = (match_vinculo.group(1).strip().rstrip(".,"))
+        resultado["vinculo"] = match_vinculo.group(1).strip().rstrip(".,") or None
 
     match_enquadramento = re.search(
         r"Enquadramento Funcional:\s*(.*?)"
@@ -212,7 +214,7 @@ def extrair_dados_vinculo(texto: str) -> dict:
         texto, flags=re.IGNORECASE)
 
     if match_enquadramento:
-        resultado["enquadramento_funcional"] = (match_enquadramento.group(1).strip().rstrip(".,"))
+        resultado["enquadramento_funcional"] = match_enquadramento.group(1).strip().rstrip(".,") or None
 
     match_regime = re.search(
         r"Regime:\s*(.*?)"
@@ -220,7 +222,7 @@ def extrair_dados_vinculo(texto: str) -> dict:
         texto, flags=re.IGNORECASE)
 
     if match_regime:
-        resultado["regime"] = (match_regime.group(1).strip().rstrip("."))
+        resultado["regime"] = match_regime.group(1).strip().rstrip(".") or None
 
     return resultado
 

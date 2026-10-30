@@ -9,6 +9,7 @@ from urllib.request import ProxyHandler, build_opener
 from bs4 import BeautifulSoup
 
 from coleta.cdp_lattes import ENDPOINT, ler_html_aba, executar_script_busca
+from coleta.cdp_lattes import AcionamentoIncertoError
 
 from parsers.resultados_busca import extrair_resultados_busca
 from parsers.detalhes_busca import extrair_detalhes_busca
@@ -201,7 +202,7 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
     nome_esperado = " ".join(nome_esperado.split())
     nome_json = json.dumps(nome_esperado, ensure_ascii=True)
 
-    script = """
+    script = r"""
     (() => {
         if (location.hostname !== "buscatextual.cnpq.br") {
             throw new Error("A aba mudou de endereço.");
@@ -253,21 +254,36 @@ def acionar_busca(aba: dict, nome_esperado: str) -> dict:
             throw new Error("Não há um botão principal inequívoco.");
         }
 
-        botoes[0].click();
-
-        return {acionado: true};
+        const botao = botoes[0];
+        if (botao.textContent.replace(/\s+/g, " ").trim() !== "Buscar") {
+            throw new Error("O botão principal não corresponde à busca.");
+        }
+        botao.scrollIntoView({block: "center", inline: "nearest"});
+        const retangulo = botao.getBoundingClientRect();
+        const x = retangulo.left + retangulo.width / 2;
+        const y = retangulo.top + retangulo.height / 2;
+        const atingido = document.elementFromPoint(x, y);
+        if (!atingido || !(atingido === botao || botao.contains(atingido))) {
+            return {botao_encoberto: true};
+        }
+        // O clique é enviado pelo CDP depois destas conferências.
+        return {pronto_para_clique: true, x, y};
     })()
     """.replace("__NOME_JSON__", nome_json)
 
-    resultado = executar_script_busca(aba, script)
+    try:
+        resultado = executar_script_busca(aba, script, clique_nativo=True)
+    except AcionamentoIncertoError:
+        print("A resposta do clique em Buscar não foi confirmada. Aguardando os resultados, sem repetir o clique.")
+        return {"acionamento_incerto": True}
 
-    if (
-        not isinstance(resultado, dict)
-        or resultado.get("acionado") is not True
-    ):
+    if isinstance(resultado, dict) and resultado.get("botao_encoberto") is True:
+        raise RuntimeError("O botão Buscar está encoberto; nenhum clique efetuado.")
+    if not isinstance(resultado, dict) or resultado.get("abertura_acionada") is not True:
         raise RuntimeError("O acionamento da busca não foi confirmado.")
 
-    return resultado
+    print("Clique em Buscar solicitado. Aguardando os resultados da consulta.")
+    return {"acionado": True}
 
 def ler_resultados_busca(aba: dict) -> dict:
     """
@@ -673,13 +689,20 @@ def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferi
             urlCarregada.searchParams.get("metodo") !== "apresentar") {
             return {previa_carregando: true};
         }
-        if (typeof chamarFuncaoAbreCV !== "function") {
+        if (typeof chamarFuncaoAbreCV !== "function" ||
+            typeof previas[0].contentWindow.abreCV !== "function") {
             return {previa_carregando: true};
         }
         if (__SOMENTE_CONFERIR__) return {previa_pronta: true};
-        botao.click();
-
-        return {abertura_acionada: true};
+        botao.scrollIntoView({block: 'center', inline: 'nearest'});
+        const retangulo = botao.getBoundingClientRect();
+        const x = retangulo.left + retangulo.width / 2;
+        const y = retangulo.top + retangulo.height / 2;
+        const atingido = document.elementFromPoint(x, y);
+        if (!atingido || !(atingido === botao || botao.contains(atingido))) {
+            return {botao_encoberto: true};
+        }
+        return {pronto_para_clique: true, x, y};
     })()
     """.replace("__IDENTIFICADOR__", identificador_json).replace(
         "__SOMENTE_CONFERIR__", "true" if somente_conferir else "false"
@@ -688,7 +711,16 @@ def _operar_abertura_curriculo(conferencia: dict, *, timeout=60, somente_conferi
     print("Conferindo o carregamento da prévia antes de solicitar a abertura...")
     limite = time.monotonic() + timeout
     while time.monotonic() < limite:
-        resultado = executar_script_busca(conferencia["aba"], script)
+        try:
+            if somente_conferir:
+                resultado = executar_script_busca(conferencia["aba"], script)
+            else:
+                resultado = executar_script_busca(conferencia["aba"], script, clique_nativo=True)
+        except AcionamentoIncertoError:
+            print("A resposta do clique não foi confirmada. Aguardando a aba, sem repetir o clique.")
+            return {"abertura_incerta": True}
+        if isinstance(resultado, dict) and resultado.get("botao_encoberto") is True:
+            raise RuntimeError("O botão Abrir Currículo está encoberto; nenhum clique efetuado.")
         if isinstance(resultado, dict) and resultado.get("previa_carregando") is True:
             # Nenhum clique ocorreu nesta tentativa. Pode conferir novamente.
             time.sleep(0.3)

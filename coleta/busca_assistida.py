@@ -23,6 +23,7 @@ from coleta.selecao_resultado import (
 from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.espera_resultados import aguardar_resultados
+from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 
 
 def aguardar_usuario(mensagem: str) -> bool:
@@ -90,7 +91,10 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
 
     conferencia = aguardar_detalhes_candidato(leitura, escolhido)
     aguardar_previa_candidato(conferencia)
-    if not confirmar_resumo_candidato(conferencia):
+    decisao = leitura.get("selecao_automatica")
+    if decisao:
+        print("Candidato selecionado automaticamente. Conferindo a formação no currículo completo.")
+    elif not confirmar_resumo_candidato(conferencia):
         return None
 
     print("4/5 — Solicitando abertura do currículo.")
@@ -99,7 +103,14 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
 
     print("5/5 — Conferindo abertura, carregamento e identidade.")
     nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
-    decisao = leitura.get("selecao_automatica")
+    try:
+        validar_populacao(curriculo)
+    except ForaDaPopulacaoError as erro:
+        # Identidade já conferida. Fecha apenas a aba recém-extraída para poder
+        # continuar a fila sem incluir dados fora da população da pesquisa.
+        fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
+        erro.aba_encerrada = True
+        raise
     if decisao:
         confirmacao_formacao = validar_formacao_automatica(curriculo, decisao["criterios"])
         curriculo = {**curriculo, "selecao_automatica": {
@@ -186,7 +197,7 @@ def main(argv=None) -> int:
         return 130
     except Exception as erro:
         print(f"\nOperação interrompida: {type(erro).__name__}.")
-        if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError)):
+        if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, ForaDaPopulacaoError)):
             print(str(erro))
         print("Confira a última etapa e a página no Brave antes de repetir.")
         print("Nenhuma ação será repetida automaticamente.")

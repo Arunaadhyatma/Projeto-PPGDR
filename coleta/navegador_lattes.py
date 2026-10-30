@@ -1,6 +1,7 @@
 import re
 
 import warnings
+from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 
 from bs4 import BeautifulSoup
 
@@ -147,10 +148,13 @@ def coletar_curriculos_abertos(*, incluir_html: bool = False) -> list[dict]:
             if id_lattes in ids_processados:
                 continue
             resultado = processar_html_curriculo(html, texto)
+            validar_populacao(resultado)
             curriculo = {"id_lattes": id_lattes, **resultado}
             if incluir_html: curriculo["html_validacao"] = html
             curriculos.append(curriculo)
             ids_processados.add(id_lattes)
+        except ForaDaPopulacaoError:
+            warnings.warn(f"Aba Lattes {numero}: mestrado concluído em Desenvolvimento Regional na FURB não confirmado; currículo não incluído.", stacklevel=2)
         except Exception as erro:
             # URLs, tokens de CAPTCHA e identificadores não vão para o terminal.
             warnings.warn(
@@ -178,21 +182,23 @@ def extrair_id_lattes_pagina(pagina) -> str:
 
 
 def extrair_id_lattes_html(html: str, texto_pagina: str) -> str:
-    match = re.search(
-        r"ID\s+Lattes\s*:\s*(\d{16})",
+    matches = re.findall(
+        r"ID\s+Lattes\s*:\s*([0-9]{16})(?![0-9])",
         texto_pagina, flags = re.IGNORECASE
     )
 
-    if match:
-        return match.group(1)
+    if len(set(matches)) == 1:
+        return matches[0]
+    if matches:
+        raise RuntimeError("O documento contém identidades Lattes conflitantes.")
 
-    match = re.search(
-        r"lattes\.cnpq\.br/(\d{16})",
+    matches = re.findall(
+        r"lattes\.cnpq\.br/([0-9]{16})(?![0-9])",
         html, flags = re.IGNORECASE
     )
 
-    if match:
-        return match.group(1)
+    if len(set(matches)) == 1:
+        return matches[0]
 
     raise RuntimeError("Não foi possível identificar o ID Lattes do currículo aberto.")
 

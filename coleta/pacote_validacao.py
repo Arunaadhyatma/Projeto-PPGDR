@@ -76,6 +76,7 @@ def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/
 
     itens = []
     erros_locais = []
+    ids = set()
 
     for numero, curriculo in enumerate(curriculos, start=1):
         referencia = f"curriculo_{numero:03d}"
@@ -92,6 +93,12 @@ def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/
                 "contagens": {},
             })
             continue
+
+        identidade = curriculo.get("id_lattes")
+        if isinstance(identidade, str):
+            if identidade in ids:
+                erros_locais.append(f"{referencia}: ID Lattes repetido no lote.")
+            ids.add(identidade)
 
         dados = {
             campo: valor

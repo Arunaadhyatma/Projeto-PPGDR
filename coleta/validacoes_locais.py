@@ -90,4 +90,7 @@ def validar_curriculo(
             f"{referencia}: HTML da extração ausente ou vazio."
         )
 
+    from coleta.conferencia import conferir_campos, conferir_evidencia
+    erros.extend(conferir_campos(curriculo, referencia))
+    erros.extend(conferir_evidencia(curriculo, referencia))
     return erros

@@ -1,3 +1,4 @@
+from tratamento.gravacao import transacao_gravacao, bloquear_coleta
 import argparse
 import json
 from pathlib import Path
@@ -7,6 +8,8 @@ from coleta.coletar_egressos import (preparar_curriculos, mostrar_resumo, salvar
 from coleta.validacao import (registrar_parecer, verificar_liberacao)
 from coleta.limpeza_validacao import descartar_lote
 from coleta.persistencia_fila import preparar_atualizacao_filas, gravar_atualizacao_filas
+from coleta.conferencia import conferir_conteudo
+from coleta.validacao import ValidacaoPendenteError
 
 
 def revisar_lote(caminho: Path, hash_revisado: str) -> None:
@@ -34,6 +37,15 @@ def revisar_lote(caminho: Path, hash_revisado: str) -> None:
         return
 
     observacoes = input("Observações da revisão: ").strip()
+
+    if escolha == "a":
+        erros_atuais = conferir_conteudo(conteudo)
+        if erros_atuais:
+            for erro in erros_atuais:
+                print(erro)
+            raise ValidacaoPendenteError(
+                "A conferência local atual encontrou divergências. Reprocesse o pacote antes da aprovação."
+            )
 
     atualizado = registrar_parecer(
         pacote,
@@ -112,19 +124,15 @@ def revisar_lote(caminho: Path, hash_revisado: str) -> None:
         atualizado["parecer"],
     )
 
-    curriculos = [item["dados"] for item in itens]
-    preparados = preparar_curriculos(curriculos)
-    plano_filas = preparar_atualizacao_filas(curriculos, preparados)
+    with bloquear_coleta():
+        curriculos = [item["dados"] for item in itens]
+        preparados = preparar_curriculos(curriculos)
+        plano_filas = preparar_atualizacao_filas(curriculos, preparados)
 
-    mostrar_resumo(preparados)
-    salvar_curriculos(preparados)
-
-    try:
-        gravar_atualizacao_filas(plano_filas)
-    except Exception:
-        print("Os CSVs foram salvos, mas a atualização da fila falhou.")
-        print("Não repita o salvamento: será necessário reconciliar o progresso da fila.")
-        raise
+        mostrar_resumo(preparados)
+        with transacao_gravacao():
+            salvar_curriculos(preparados)
+            gravar_atualizacao_filas(plano_filas)
 
     print("Coleta salva com sucesso.")
 
@@ -142,11 +150,15 @@ def main():
         revisar_lote(argumentos.pacote, argumentos.hash_revisado)
     except Exception as erro:
         print(f"Operação interrompida: {type(erro).__name__}")
+        if isinstance(erro, (ValidacaoPendenteError, ValueError)):
+            print(str(erro))
         print(
             "Se houve início de gravação, confira os arquivos "
             "antes de repetir."
         )
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

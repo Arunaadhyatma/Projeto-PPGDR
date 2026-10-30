@@ -109,4 +109,14 @@ function testar-scraper {
     )
 }
 
-Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper
+function auditar-lote {
+    param([Parameter(Mandatory = $true, Position = 0)][string]$Pacote)
+    Invoke-LattesPython -Argumentos @('-m', 'coleta.auditar_pacote', $Pacote)
+}
+
+function reprocessar-lote {
+    param([Parameter(Mandatory = $true, Position = 0)][string]$Pacote)
+    Invoke-LattesPython -Argumentos @('-m', 'coleta.reprocessar_pacote', $Pacote)
+}
+
+Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper, auditar-lote, reprocessar-lote

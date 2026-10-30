@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import formacao_elegivel
 import json
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from unittest.mock import patch
 from coleta import persistencia_fila as persistencia
 from coleta import revisar_lote as revisao
 from coleta.validacao import calcular_hash, criar_parecer_pendente
+from coleta.validacoes_locais import CAMPOS_LISTAS
 
 
 class TestPersistenciaFila(unittest.TestCase):
@@ -64,7 +66,12 @@ class TestPersistenciaFila(unittest.TestCase):
         self.assertEqual(list(self.pasta.glob('*.tmp')), [])
 
     def executar_revisao(self, salvar, respostas):
-        conteudo = {'lote_id': 'ficticio', 'curriculos': [{'dados': self.curriculos[0]}], 'erros_locais': []}
+        dados = {campo: [] for campo in CAMPOS_LISTAS}
+        dados.update(self.curriculos[0], resumo_curriculo=None, ultima_atualizacao_lattes=None)
+        dados['formacao'] = [formacao_elegivel()]
+        conteudo = {'lote_id': 'ficticio', 'curriculos': [{'referencia': 'curriculo_001',
+                    'dados': dados, 'html': '<p>Conteúdo fictício.</p>',
+                    'contagens': {campo: len(dados[campo]) for campo in CAMPOS_LISTAS}}], 'erros_locais': []}
         hash_conteudo = calcular_hash(conteudo)
         caminho = self.pasta / 'lote_ficticio.json'
         caminho.write_text(json.dumps({'conteudo': conteudo, 'hash_conteudo': hash_conteudo,

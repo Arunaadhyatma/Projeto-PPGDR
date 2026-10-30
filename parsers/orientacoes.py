@@ -33,15 +33,15 @@ def _extrair_ano(texto: str, situacao: str) -> int | None:
 
         return int(match.group(1)) if match else None
 
-    match = re.search(
+    matches = list(re.finditer(
         r"\b((?:19|20)\d{2})\.\s*"
         r"(?:\d+\s*f\.\s*)?"
         r"(?=Dissertação|Tese|Trabalho|Iniciação|Monografia|Supervisão|Orientação)",
         texto,
         flags=re.IGNORECASE
-    )
+    ))
 
-    return int(match.group(1)) if match else None
+    return int(matches[-1].group(1)) if matches else None
 
 
 def _extrair_curso(texto: str) -> str | None:
@@ -49,13 +49,12 @@ def _extrair_curso(texto: str) -> str | None:
     Extrai o curso vinculado à orientação.
     """
 
+    # Só lê o trecho estruturado após a data, nunca parênteses do título.
+    texto = _trecho_academico(texto)
     # Neste formato o Lattes declara o curso sem um nível padronizado.
     # Exige o cabeçalho após o ano e o separador da instituição, evitando
     # interpretar parênteses do título como curso. Usa a última ocorrência.
-    cabecalho_outras = (
-        r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
-        r"Orientação de outra natureza\."
-    )
+    cabecalho_outras = r"^Orientação de outra natureza\.?"
     outras = list(re.finditer(
         cabecalho_outras + r"\s*\(([^()]+)\)\s*-\s*\S",
         texto,
@@ -84,6 +83,16 @@ def _extrair_curso(texto: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def _trecho_academico(texto: str) -> str:
+    """Isola o cabeçalho após a data de conclusão ou de início."""
+    marcadores = list(re.finditer(
+        r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
+        r"(?=Dissertação\b|Tese\b|Trabalho\b|Iniciação\b|Monografia\b|Supervisão\b|Orientação\b)",
+        texto, flags=re.IGNORECASE,
+    ))
+    return texto[marcadores[-1].end():] if marcadores else ""
+
+
 def _extrair_instituicao(texto: str) -> str | None:
     """
     Extrai a instituição onde ocorreu a orientação.
@@ -91,21 +100,17 @@ def _extrair_instituicao(texto: str) -> str | None:
 
     # O título pode conter ")-". A instituição só é procurada na parte
     # estruturada que começa após ano, folhas opcionais e tipo da orientação.
-    marcadores = list(re.finditer(
-        r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
-        r"(?=Dissertação\b|Tese\b|Trabalho\b|Iniciação\b|Monografia\b|Supervisão\b|Orientação\b)",
-        texto,
-        flags=re.IGNORECASE,
-    ))
-    if not marcadores:
+    trecho = _trecho_academico(texto)
+    if not trecho:
         return None
-    trecho = texto[marcadores[-1].end():]
     separador = re.search(r"\)\s*-\s*", trecho)
     if separador:
         instituicao = trecho[separador.end():]
     else:
         # Formatos observados sem curso entre parênteses.
-        direto = re.match(r"(?:Monografia|Iniciação Científica)\.?\s*-\s*", trecho,
+        direto = re.match(r"(?:(?:Monografia|Iniciação Científica|Orientação de outra natureza|"
+                          r"Dissertação|Tese|Trabalho de Conclusão de Curso)\.?\s*-\s*|"
+                          r"Orientação de outra natureza\.\s+(?!(?:Orientador|Coorientador|Supervisor)\b))", trecho,
                           flags=re.IGNORECASE)
         if direto is None:
             return None
@@ -127,16 +132,13 @@ def _extrair_papel(texto: str) -> str | None:
     Identifica o papel exercido na orientação.
     """
 
-    if re.search(r"\bCoorientador\b", texto, flags=re.IGNORECASE):
-        return "Coorientador"
-
-    if re.search(r"\bOrientador\b", texto, flags=re.IGNORECASE):
-        return "Orientador"
-
-    if re.search(r"\bSupervisor\b", texto, flags=re.IGNORECASE):
-        return "Supervisor"
-
-    return None
+    # Exige uma marcação de papel, para não interpretar palavras do título.
+    papeis = list(re.finditer(r"(?:\(\s*(Coorientador|Orientador|Supervisor)\s*\)|"
+                             r"\b(Coorientador|Orientador|Supervisor)\s*:)", texto, re.I))
+    if not papeis:
+        return None
+    papel = (papeis[-1][1] or papeis[-1][2]).casefold()
+    return {"coorientador": "Coorientador", "orientador": "Orientador", "supervisor": "Supervisor"}[papel]
 
 
 def extrair_orientacoes(html: str) -> list[dict]:

@@ -1,0 +1,257 @@
+"""Confere os campos internos e a cobertura da evidência, sem alterar dados."""
+
+import re
+from datetime import datetime
+
+from bs4 import BeautifulSoup
+
+from tratamento import persistencia
+
+
+ESQUEMAS = {
+    "formacao": persistencia.CAMPOS_FORMACAO,
+    "atuacao_profissional": persistencia.CAMPOS_ATUACAO,
+    "atividades_profissionais": persistencia.CAMPOS_ATIVIDADES,
+    "producoes_academicas": persistencia.CAMPOS_PRODUCOES,
+    "citacoes": persistencia.CAMPOS_CITACOES,
+    "orientacoes": persistencia.CAMPOS_ORIENTACOES,
+    "premios_titulos": persistencia.CAMPOS_PREMIOS_TITULOS,
+}
+ENUMERACOES = {
+    "tipo_formacao": {"Doutorado", "Mestrado", "Especialização", "Graduação", "Pós-doutorado",
+                      "Curso Técnico/profissionalizante", "Ensino Médio", "Ensino Fundamental", "Aperfeiçoamento"},
+    "tipo_producao": {"Artigo", "Livro", "Capítulo de livro"},
+    "situacao": {"Concluída", "Em andamento", "Interrompida"},
+    "papel": {"Orientador", "Coorientador", "Supervisor"},
+}
+OBRIGATORIOS_PREENCHIDOS = {
+    "formacao": {"periodo_original", "tipo_formacao", "situacao", "ano_inicio"},
+    "atuacao_profissional": {"periodo_original", "ano_inicio"},
+    "atividades_profissionais": {"periodo_original", "ano_inicio", "tipo_atividade"},
+    "producoes_academicas": {"tipo_producao", "texto_original"},
+    "citacoes": {"fonte"},
+    "orientacoes": {"situacao", "tipo_orientacao"},
+    "premios_titulos": {"premio_titulo"},
+}
+
+
+def conferir_campos(curriculo, referencia):
+    erros = []
+    for secao, campos in ESQUEMAS.items():
+        registros = curriculo.get(secao)
+        if not isinstance(registros, list):
+            continue
+        for numero, registro in enumerate(registros, 1):
+            if not isinstance(registro, dict):
+                continue
+            prefixo = f"{referencia}: {secao}, registro {numero}"
+            permitidos = set(campos) - {"id_pesquisa", "data_coleta"}
+            if set(registro) - permitidos:
+                erros.append(f"{prefixo}: campos não previstos para a dimensão.")
+            for campo in campos:
+                if campo in ("id_pesquisa", "data_coleta"):
+                    continue
+                if campo not in registro:
+                    # Pacotes anteriores à coleta explícita do ano de obtenção.
+                    if campo != "ano_obtencao":
+                        erros.append(f"{prefixo}: campo {campo} ausente.")
+                    continue
+                valor = registro[campo]
+                if campo in OBRIGATORIOS_PREENCHIDOS[secao] and (
+                        valor is None or isinstance(valor, str) and not valor.strip()):
+                    erros.append(f"{prefixo}: {campo} obrigatório sem conteúdo reconhecido.")
+                    continue
+                if valor is None:
+                    continue  # Ausência é legítima quando não declarada no HTML.
+                numerico = campo.startswith(("ano", "mes_", "total_"))
+                if numerico:
+                    valido = isinstance(valor, int) and not isinstance(valor, bool)
+                    if campo.startswith("ano"):
+                        valido = valido and 1800 <= valor <= 2199
+                    elif campo.startswith("mes_"):
+                        valido = valido and 1 <= valor <= 12
+                    else:
+                        valido = valido and valor >= 0
+                else:
+                    valido = isinstance(valor, str)
+                if not valido:
+                    erros.append(f"{prefixo}: {campo} com tipo ou valor inválido.")
+                    continue
+                if campo in ENUMERACOES and valor not in ENUMERACOES[campo]:
+                    erros.append(f"{prefixo}: categoria inválida em {campo}.")
+                if campo == "data_referencia_fonte":
+                    try:
+                        if not re.fullmatch(r"[0-9]{2}/[0-9]{2}/[0-9]{4}", valor):
+                            raise ValueError
+                        datetime.strptime(valor, "%d/%m/%Y")
+                    except ValueError:
+                        erros.append(f"{prefixo}: data da fonte inválida.")
+            inicio, fim = registro.get("ano_inicio"), registro.get("ano_fim")
+            if (type(inicio) is int and type(fim) is int and inicio > fim):
+                erros.append(f"{prefixo}: término anterior ao início.")
+            if inicio == fim and type(inicio) is int:
+                mi, mf = registro.get("mes_inicio"), registro.get("mes_fim")
+                if type(mi) is int and type(mf) is int and mi > mf:
+                    erros.append(f"{prefixo}: mês de término anterior ao início.")
+    return erros
+
+
+def conferir_evidencia(curriculo, referencia):
+    html = curriculo.get("html_validacao")
+    if not isinstance(html, str) or not html.strip():
+        return []  # A validação básica já reporta esta ausência.
+    soup = BeautifulSoup(html, "html.parser")
+    # Fixtures/documentos sem seções não fornecem base para reextração.
+    if not soup.select('a[name="FormacaoAcademicaTitulacao"], a[name="Orientacoes"], '
+                       'a[name="AtuacaoProfissional"], a[name="ProducoesCientificas"]'):
+        return []
+    from coleta.navegador_lattes import processar_html_curriculo, extrair_id_lattes_html
+    erros = []
+    texto = soup.get_text(" ", strip=True)
+    try:
+        identidade = extrair_id_lattes_html(html, texto)
+        if identidade != curriculo.get("id_lattes"):
+            erros.append(f"{referencia}: identidade do HTML difere dos dados.")
+    except RuntimeError:
+        erros.append(f"{referencia}: identidade não confirmada pelo HTML.")
+    try:
+        reextraido = processar_html_curriculo(html, texto)
+    except Exception:
+        return erros + [f"{referencia}: não foi possível conferir a extração com o HTML."]
+    for campo, valor in reextraido.items():
+        if curriculo.get(campo) != valor:
+            erros.append(f"{referencia}: {campo} diverge da reextração do HTML; reprocesse o pacote.")
+
+    # Conta registros visíveis sem usar as funções de extração.
+    contagens = {campo: 0 for campo in ESQUEMAS}
+    secoes_reconhecidas = {"FormacaoAcademicaTitulacao", "FormacaoAcademicaPosDoutorado",
+                          "Orientacoes", "AtuacaoProfissional", "ProducoesCientificas", "PremiosTitulos"}
+    for ancora in soup.find_all("a", attrs={"name": True}):
+        nome = ancora["name"]
+        if nome not in secoes_reconhecidas:
+            continue
+        container = ancora.find_next("div", class_="data-cell")
+        if container is None:
+            continue
+        if nome == "Orientacoes":
+            spans = container.select("span.transform")
+            contagens["orientacoes"] += len(spans)
+            registros = curriculo.get("orientacoes", [])
+            if not isinstance(registros, list):
+                continue
+            for numero, (span, registro) in enumerate(zip(spans, registros), 1):
+                if not isinstance(registro, dict):
+                    continue
+                # Sinaliza instituição explícita perdida, inclusive em formato
+                # novo que o parser ainda não reconheça. Não infere pelo título.
+                bruto = " ".join(span.get_text(" ", strip=True).split())
+                cabecalho = re.search(r"\b(?:19|20)\d{2}\.\s*(?:\d+\s*f\.\s*)?"
+                                     r"(?:Orientação de outra natureza|Monografia|Iniciação Científica)"
+                                     r"\.?\s*-\s*([^,.]+)", bruto, re.I)
+                if cabecalho and cabecalho[1].strip() and not registro.get("instituicao"):
+                    erros.append(f"{referencia}: orientacoes, registro {numero}: instituição explícita não coletada.")
+        elif nome in ("FormacaoAcademicaTitulacao", "FormacaoAcademicaPosDoutorado", "PremiosTitulos"):
+            blocos = container.find_all("div", recursive=False)
+            campo = "premios_titulos" if nome == "PremiosTitulos" else "formacao"
+            contagens[campo] += sum(
+                bool(re.match(r"^(?:18|19|20|21)\d{2}\b", bloco.get_text(" ", strip=True)))
+                for bloco in blocos if "layout-cell-3" in bloco.get("class", [])
+            )
+        elif nome == "AtuacaoProfissional":
+            secao = None
+            for bloco in container.find_all("div", recursive=False):
+                classes = bloco.get("class", [])
+                bruto = bloco.get_text(" ", strip=True)
+                if "inst_back" in classes:
+                    secao = None
+                elif "subtit-1" in classes:
+                    secao = {"Vínculo institucional": "atuacao_profissional",
+                             "Atividades": "atividades_profissionais"}.get(bruto)
+                elif secao and "layout-cell-3" in classes and re.match(
+                        r"^(?:\d{1,2}/)?\d{4}\s*-\s*(?:Atual|(?:\d{1,2}/)?\d{4})$", bruto, re.I):
+                    contagens[secao] += 1
+        elif nome == "ProducoesCientificas":
+            from parsers.producoes_academicas import SUBCATEGORIAS
+            categoria = None
+            for elemento in container.find_all(["div", "span"]):
+                classes = elemento.get("class", [])
+                if "cita-artigos" in classes:
+                    categoria = elemento.get_text(" ", strip=True)
+                elif elemento.name == "span" and "transform" in classes and categoria in SUBCATEGORIAS:
+                    contagens["producoes_academicas"] += 1
+    # A âncora de citações fica dentro de seu próprio data-cell.
+    ancora_citacoes = soup.find("a", attrs={"name": "Citacoes"})
+    if ancora_citacoes:
+        container = ancora_citacoes.find_parent("div", class_="data-cell")
+        if container:
+            contagens["citacoes"] = sum(bool(x.select_one(".web_s")) for x in container.select(".science_cont"))
+    for campo, quantidade in contagens.items():
+        registros = curriculo.get(campo)
+        if isinstance(registros, list) and len(registros) != quantidade:
+            erros.append(f"{referencia}: contagem de {campo} não corresponde ao HTML ({quantidade}).")
+    return erros
+
+
+def conferir_conteudo(conteudo):
+    """Refaz a validação no salvamento, inclusive para pacotes antigos."""
+    from coleta.validacoes_locais import CAMPOS_LISTAS, validar_curriculo
+    erros = []
+    itens = conteudo.get("curriculos")
+    if not isinstance(itens, list) or not itens:
+        return ["O pacote não contém um lote válido."]
+    vistos = set()
+    referencias = set()
+    for numero, item in enumerate(itens, 1):
+        referencia = f"curriculo_{numero:03d}"
+        if not isinstance(item, dict) or not isinstance(item.get("dados"), dict):
+            erros.append(f"{referencia}: dados inválidos.")
+            continue
+        if item.get("referencia") != referencia:
+            erros.append(f"{referencia}: referência inválida.")
+        referencias.add(referencia)
+        dados = item["dados"]
+        from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+        try:
+            validar_populacao(dados)
+        except ForaDaPopulacaoError:
+            erros.append(f"{referencia}: não confirmado mestrado concluído em Desenvolvimento Regional na FURB.")
+        erros.extend(validar_curriculo({**dados, "html_validacao": item.get("html")}, referencia))
+        identidade = dados.get("id_lattes")
+        if isinstance(identidade, str):
+            if identidade in vistos:
+                erros.append(f"{referencia}: ID Lattes repetido no lote.")
+            vistos.add(identidade)
+        contagens = item.get("contagens")
+        if not isinstance(contagens, dict):
+            erros.append(f"{referencia}: contagens ausentes.")
+        else:
+            for campo in CAMPOS_LISTAS:
+                esperado = len(dados[campo]) if isinstance(dados.get(campo), list) else None
+                if type(contagens.get(campo)) is not int or contagens[campo] != esperado:
+                    erros.append(f"{referencia}: contagem inválida em {campo}.")
+    contexto = conteudo.get("contexto_lote")
+    if contexto is not None:
+        selecionados = contexto.get("selecionados") if isinstance(contexto, dict) else None
+        if not isinstance(selecionados, list) or any(not isinstance(x, dict) for x in selecionados):
+            return erros + ["Contexto do lote inválido."]
+        extraidos = [x for x in selecionados if x.get("estado") == "extraido"]
+        refs = [x.get("referencia") for x in extraidos]
+        if (len(refs) != len(set(refs)) or set(refs) != referencias
+                or type(contexto.get("total_extraido")) is not int
+                or contexto["total_extraido"] != len(itens)
+                or type(contexto.get("total_planejado")) is not int
+                or contexto["total_planejado"] != len(selecionados)
+                or contexto.get("completo") is not (len(extraidos) == len(selecionados))):
+            erros.append("Contagens e referências do contexto do lote são inconsistentes.")
+        por_ref = {x.get("referencia"): x for x in extraidos}
+        for item in itens:
+            if not isinstance(item, dict) or not isinstance(item.get("dados"), dict):
+                continue
+            origem = item["dados"].get("origem_fila")
+            selecionado = por_ref.get(item.get("referencia"))
+            if not isinstance(origem, dict) or selecionado is None or any(
+                origem.get(campo) != selecionado.get(campo)
+                for campo in ("id_fila", "nivel_formacao", "ano_defesa_informado")
+            ):
+                erros.append("Origem de currículo não corresponde ao contexto da fila.")
+    return erros

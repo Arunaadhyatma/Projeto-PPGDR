@@ -11,9 +11,10 @@ def _extrair_numero(texto: str) -> int | None:
     if not texto:
         return None
 
-    match = re.search(r"\d+", texto)
+    # O Lattes pode exibir 1.234, 1,234 ou 1 234; zero é um valor válido.
+    match = re.search(r"\d{1,3}(?:[.,\s\u00a0]\d{3})+\b|\d+", texto)
 
-    return int(match.group()) if match else None
+    return int(re.sub(r"\D", "", match.group())) if match else None
 
 
 def _extrair_data(texto: str) -> str | None:

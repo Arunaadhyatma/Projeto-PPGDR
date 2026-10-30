@@ -114,7 +114,7 @@ def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, 
             if not aviso_abertura and time.monotonic() - inicio >= 5:
                 print("Nenhuma nova aba de currículo identificada ainda.")
                 print("Confira no Brave o botão Abrir Currículo, eventual bloqueio de pop-up ou CAPTCHA.")
-                print("Se precisar abrir manualmente, o programa continuará aguardando, sem repetir o clique.")
+                print("O programa continuará conferindo a abertura. Não repita o clique enquanto ele aguarda.")
                 aviso_abertura = True
             time.sleep(0.3)
             continue

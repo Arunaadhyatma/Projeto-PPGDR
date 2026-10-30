@@ -46,7 +46,7 @@ class TestSelecaoAutomatica(unittest.TestCase):
             leitura,candidato=paginas.selecionar_com_paginacao(self.leitura,'Pessoa Fictícia',selecionar=manual,egresso=self.egresso)
         manual.assert_not_called()
         self.assertEqual(candidato,self.candidato)
-        self.assertNotIn('selecao_automatica',leitura)
+        self.assertIn('selecao_automatica',leitura)
 
     def test_nome_da_consulta_deve_corresponder_a_fila(self):
         with self.assertRaises(ValueError):

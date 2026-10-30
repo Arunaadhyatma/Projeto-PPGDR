@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import formacao_elegivel
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -29,7 +30,7 @@ class TestBuscaAssistida(unittest.TestCase):
         self.conferencia = {"referencia_ficticia": "painel"}
         self.ids = {"aba_antiga"}
         self.nova = {"id": "aba_nova"}
-        self.curriculo = {"resumo_curriculo": "Texto fictício."}
+        self.curriculo = {"resumo_curriculo": "Texto fictício.", "formacao": [formacao_elegivel()]}
 
         self.mocks["localizar_aba_busca"].return_value = self.aba
         self.mocks["aguardar_usuario"].return_value = True

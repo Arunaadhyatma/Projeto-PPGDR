@@ -24,6 +24,8 @@ def listar_abas_curriculos() -> list[dict]:
 
     resultado = []
     for aba in abas:
+        if not isinstance(aba, dict):
+            continue
         url = urlsplit(aba.get("url", ""))
         if (aba.get("type") == "page"
                 and url.hostname in {"buscatextual.cnpq.br", "lattes.cnpq.br"}
@@ -35,6 +37,8 @@ def listar_abas_curriculos() -> list[dict]:
 
 
 def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA, *, incluir_estado=False):
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("Informe um limite de tempo positivo.")
     endereco = aba.get("webSocketDebuggerUrl", "")
     url = urlsplit(endereco)
     if (url.scheme != "ws" or url.hostname not in {"localhost", "127.0.0.1", "::1"}
@@ -84,7 +88,11 @@ def ler_html_aba(aba: dict, timeout: float = TIMEOUT_ABA, *, incluir_estado=Fals
     finally:
         conexao.close(timeout=0)
 
-def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA):
+class AcionamentoIncertoError(RuntimeError):
+    """Um evento pode ter sido enviado; observar o resultado sem repetir."""
+
+
+def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA, *, clique_nativo=False):
     """Executa um script na aba de busca por uma conexão isolada."""
 
     pagina = urlsplit(aba.get("url", ""))
@@ -168,7 +176,39 @@ def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA):
                     "A ação não retornou um resultado verificável."
                 )
 
-            return retorno["value"]
+            valor = retorno["value"]
+            if not clique_nativo or not isinstance(valor, dict) or valor.get("pronto_para_clique") is not True:
+                return valor
+            import math
+            x, y = valor.get("x"), valor.get("y")
+            if any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   or not math.isfinite(v) or v < 0 for v in (x, y)):
+                raise RuntimeError("Coordenadas do botão inválidas; nenhum clique efetuado.")
+            # Usa eventos de entrada confiáveis do navegador. Um href javascript:
+            # pode perder a ativação do usuário quando acionado por elemento.click().
+            try:
+                for identificador, tipo in ((2, "mousePressed"), (3, "mouseReleased")):
+                    restante = limite - time.monotonic()
+                    if restante <= 0:
+                        raise TimeoutError
+                    conexao.settimeout(restante)
+                    conexao.send(json.dumps({"id": identificador, "method": "Input.dispatchMouseEvent",
+                                            "params": {"type": tipo, "x": x, "y": y,
+                                                       "button": "left", "clickCount": 1}}))
+                    while True:
+                        restante = limite - time.monotonic()
+                        if restante <= 0:
+                            raise TimeoutError
+                        conexao.settimeout(restante)
+                        evento = json.loads(conexao.recv())
+                        if evento.get("id") != identificador:
+                            continue
+                        if "error" in evento:
+                            raise RuntimeError("Falha no evento de entrada.")
+                        break
+            except Exception as erro:
+                raise AcionamentoIncertoError("O clique pode ter ocorrido. Aguardar a aba sem repetir.") from erro
+            return {"abertura_acionada": True}
 
     finally:
         conexao.close(timeout=0)

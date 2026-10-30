@@ -1,5 +1,8 @@
 import csv
+import io
+import re
 from pathlib import Path
+from tratamento.gravacao import escrever_atomico
 
 ARQUIVO_IDENTIFICADORES = Path("dados/restritos/identificadores.csv")
 
@@ -13,15 +16,17 @@ def carregar_identificadores() -> list[dict]:
         return list(csv.DictReader(arquivo))
 
 def salvar_identificadores(registros: list[dict]) -> None:
-    ARQUIVO_IDENTIFICADORES.parent.mkdir(parents = True, exist_ok = True)
-
-    with ARQUIVO_IDENTIFICADORES.open("w", encoding = "utf-8-sig", newline = "") as arquivo:
-        escritor = csv.DictWriter(arquivo, fieldnames = CAMPOS)
-
-        escritor.writeheader()
-        escritor.writerows(registros)
+    arquivo = io.StringIO(newline="")
+    escritor = csv.DictWriter(arquivo, fieldnames=CAMPOS)
+    escritor.writeheader()
+    escritor.writerows(registros)
+    escrever_atomico(ARQUIVO_IDENTIFICADORES, arquivo.getvalue().encode("utf-8-sig"))
 
 def cadastrar_identificador(id_pesquisa: str, id_lattes: str, nome: str = "") -> None:
+    if not isinstance(id_pesquisa, str) or not re.fullmatch(r"EGR_[0-9]{4,}", id_pesquisa):
+        raise ValueError("Identificador de pesquisa inválido.")
+    if not isinstance(id_lattes, str) or not re.fullmatch(r"[0-9]{16}", id_lattes):
+        raise ValueError("Identificador Lattes inválido.")
     registros = carregar_identificadores()
 
     for registro in registros:

@@ -60,6 +60,16 @@ def selecionar_lote(
 
         ids_encontrados.add(id_fila)
 
+        if not isinstance(candidato["nome_busca"], str) or not candidato["nome_busca"].strip():
+            raise ValueError("Há candidato sem nome válido na fila.")
+        if candidato["nivel_formacao"] not in ("Mestrado", "Doutorado"):
+            raise ValueError("Há candidato com nível de formação inválido.")
+        defesa = candidato["ano_defesa_informado"]
+        if type(defesa) is not int or not 1900 <= defesa <= 2199:
+            raise ValueError("Há candidato com ano de defesa inválido.")
+        if not isinstance(candidato["status_coleta"], str) or not candidato["status_coleta"].strip():
+            raise ValueError("Há candidato sem estado de coleta válido.")
+
         if candidato["status_coleta"] != "pendente":
             continue
 

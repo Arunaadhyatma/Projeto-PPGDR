@@ -10,6 +10,7 @@ from coleta.selecao_resultado import DivergenciaFormacaoError
 from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
 from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.populacao import ForaDaPopulacaoError
 
 
 def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
@@ -74,6 +75,13 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
                 contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
                 print("Lote interrompido antes da próxima busca. Confira a aba no Brave.")
                 break
+        except ForaDaPopulacaoError as erro:
+            registro["estado"] = "formacao_nao_confirmada"
+            print(str(erro))
+            if getattr(erro, "aba_encerrada", False):
+                continue
+            contexto["motivo_interrupcao"] = "formacao_nao_confirmada"
+            break  # Não avança com uma aba ainda aberta ou identidade incerta.
         except (KeyboardInterrupt, EOFError):
             registro["estado"] = "nao_concluido"
             contexto["motivo_interrupcao"] = "interrompido_pelo_usuario"

@@ -1,7 +1,9 @@
 import csv
+import io
 import re
 from pathlib import Path
 from datetime import date
+from tratamento.gravacao import escrever_atomico
 
 PASTA_ANALISE = Path("dados/analise")
 
@@ -105,7 +107,7 @@ def validar_id_pesquisa(id_pesquisa: str) -> None:
     Garante que o identificador siga o padrão EGR_0001.
     """
 
-    if not re.fullmatch(r"EGR_\d{4}", id_pesquisa):
+    if not isinstance(id_pesquisa, str) or not re.fullmatch(r"EGR_[0-9]{4,}", id_pesquisa):
         raise ValueError(
             "ID inválido. Use o formato EGR_0001."
         )
@@ -118,13 +120,12 @@ def _ler_csv(caminho: Path) -> list[dict]:
         return list(csv.DictReader(arquivo))
 
 def _salvar_csv(caminho: Path, campos: list[str], registros: list[dict]) -> None:
-    caminho.parent.mkdir(parents = True, exist_ok = True)
-
-    with caminho.open("w", encoding = "utf-8-sig", newline = "") as arquivo:
-        escritor = csv.DictWriter(arquivo, fieldnames = campos)
-
-        escritor.writeheader()
-        escritor.writerows(registros)
+    # Serializa por inteiro antes de substituir o arquivo anterior.
+    arquivo = io.StringIO(newline="")
+    escritor = csv.DictWriter(arquivo, fieldnames=campos)
+    escritor.writeheader()
+    escritor.writerows(registros)
+    escrever_atomico(caminho, arquivo.getvalue().encode("utf-8-sig"))
 
 def _substituir_registros(caminho: Path, campos: list[str], id_pesquisa: str, novos_registros: list[dict]) -> None:
     """
@@ -145,8 +146,7 @@ def _substituir_registros(caminho: Path, campos: list[str], id_pesquisa: str, no
     preparados = []
 
     for registro in novos_registros:
-        novo = {"id_pesquisa": id_pesquisa}
-        novo.update(registro)
+        novo = {**registro, "id_pesquisa": id_pesquisa}
 
         preparados.append(novo)
 
@@ -197,16 +197,16 @@ def _adicionar_registros_historicos(caminho: Path, campos: list[str], id_pesquis
 
     for registro in novos:
         novo = {
-            "id_pesquisa": id_pesquisa,
             **registro,
+            "id_pesquisa": id_pesquisa,
             "data_coleta": date.today().isoformat()
         }
 
         duplicado = any(
             str(existente.get("id_pesquisa", "")) == str(novo["id_pesquisa"])
             and str(existente.get("fonte", "")) == str(novo["fonte"])
-            and str(existente.get("total_trabalhos", "")) == str(novo["total_trabalhos"] or "")
-            and str(existente.get("total_citacoes", "")) == str(novo["total_citacoes"] or "")
+            and str(existente.get("total_trabalhos", "")) == ("" if novo["total_trabalhos"] is None else str(novo["total_trabalhos"]))
+            and str(existente.get("total_citacoes", "")) == ("" if novo["total_citacoes"] is None else str(novo["total_citacoes"]))
             and str(existente.get("data_referencia_fonte", "")) == str(novo["data_referencia_fonte"] or "")
             for existente in existentes
         )

@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import HTML_FORMACAO
 import unittest
 from unittest.mock import patch
 
@@ -25,6 +26,8 @@ class TestHtmlValidacao(unittest.TestCase):
             </body>
         </html>
         """
+
+        self.html = self.html.replace('<div class="data-cell"></div>', '<div class="data-cell">' + HTML_FORMACAO + '</div>')
 
     def test_preserva_html_da_mesma_leitura(self):
         with patch.object(

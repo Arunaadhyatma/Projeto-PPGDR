@@ -1,3 +1,4 @@
+from testes.populacao_ficticia import HTML_FORMACAO
 import json
 import tempfile
 import unittest
@@ -21,7 +22,7 @@ def html(identificador="1234567890123456"):
     return f"""
     <html>
         <body>
-            <a name="FormacaoAcademicaTitulacao"></a>
+            <a name="FormacaoAcademicaTitulacao"></a><div class="data-cell">{HTML_FORMACAO}</div>
 
             ID Lattes: {identificador}
 

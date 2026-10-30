@@ -119,7 +119,7 @@ def selecionar_com_paginacao(leitura, nome, *, selecionar, egresso=None):
             decisao = avaliar_correspondencias(leitura["resultados"], egresso,
                         busca_completa=busca_completa_em_uma_pagina(leitura, nome))
             if decisao["estado"] == "automatico":
-                print("Seleção automática: nome, nível, Desenvolvimento Regional, FURB e ano correspondem à fila.")
+                print(f"Seleção automática para conferência: {decisao['motivo']}")
                 print(f"Candidato: {decisao['candidato']['nome']}. A formação será conferida no currículo.")
                 return {**leitura, "selecao_automatica": decisao}, decisao["candidato"]
             print(f"Seleção manual: {decisao['motivo']}")

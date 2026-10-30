@@ -43,21 +43,13 @@ def preparar_atualizacao_filas(curriculos, preparados, *, pasta=Path("dados/rest
 
 
 def gravar_atualizacao_filas(plano):
-    """Substituição atômica por arquivo, sem sobrescrever mudanças concorrentes."""
-    temporarios = []
-    try:
+    """Confere versões anteriores e reverte falhas entre arquivos de fila."""
+    from tratamento.gravacao import escrever_atomico, transacao_gravacao
+    with transacao_gravacao():
         for caminho, original, texto in plano:
             if caminho.is_symlink() or caminho.read_bytes() != original:
                 raise RuntimeError("A fila mudou durante o salvamento; progresso não atualizado.")
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=caminho.parent,
-                                             prefix=".fila_", suffix=".tmp", delete=False) as arquivo:
-                temporario = Path(arquivo.name)
-                temporarios.append((temporario, caminho, original))
-                arquivo.write(texto)
-        for temporario, caminho, original in temporarios:
+        for caminho, original, texto in plano:
             if caminho.is_symlink() or caminho.read_bytes() != original:
                 raise RuntimeError("A fila mudou durante o salvamento; confira o progresso.")
-            os.replace(temporario, caminho)
-    finally:
-        for temporario, _, _ in temporarios:
-            temporario.unlink(missing_ok=True)
+            escrever_atomico(caminho, texto.encode("utf-8"))
