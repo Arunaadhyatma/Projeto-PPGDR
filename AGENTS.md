@@ -47,3 +47,51 @@ anterior para concluir o salvamento daquele pacote.
   confirmação do resumo, sem associação automática por pontuação de semelhança.
 - Confira o nome do currículo completo contra o candidato realmente selecionado,
   preservando o nome original da fila e a revisão antes do salvamento.
+
+## Seleção por formação sem confirmação do operador — instrução de 30/10/2026
+
+- A instrução atual substitui a confirmação manual prevista acima para nomes
+  diferentes e múltiplos resultados: o operador não deve escolher resumos nem
+  responder se é a pessoa certa durante a coleta em lote.
+- Leia descrições e pré-resumos em todas as páginas e confira a formação no
+  currículo completo. Ausência de menção nessas descrições não exclui o candidato.
+- Desenvolvimento Regional, FURB, Fundação Universidade Regional de Blumenau,
+  Universidade Regional de Blumenau, mestre/mestra, mestrado e pós-graduado são
+  pistas de busca. Pós-graduação genérica, vínculo, docência ou doutorado isolado
+  não comprovam o mestrado exigido.
+- Associe automaticamente apenas o único currículo compatível após verificar
+  todos os resultados. A proximidade do nome só ordena a inspeção.
+- Se nenhum ou mais de um currículo confirmar a formação, preserve dados e HTML,
+  mantenha a associação pendente e siga o lote sem pedir escolha ao operador.
+- Falhas de navegação, identidade ou fechamento não equivalem à ausência de
+  formação; preserve as evidências já obtidas e interrompa com diagnóstico.
+- Ano de egresso, período e obtenção continuam separados. A revisão do pacote
+  pelo agente e a confirmação do salvamento pelo usuário continuam obrigatórias.
+
+## Falha temporária Stale file handle — instrução de 30/10/2026
+
+- Quando o Lattes retornar explicitamente Stale file handle, aguarde cinco
+  minutos e refaça a busca do mesmo candidato. Se repetir, aguarde novamente
+  cinco minutos, sem limite de tentativas, até obter uma resposta válida ou
+  o operador interromper. Não avance nem marque ausência de currículo por isso.
+- Preserve no lote o histórico e os HTMLs já obtidos. Outros erros, CAPTCHA
+  e divergências de identidade não autorizam repetição indiscriminada.
+- A coleta dos 15 pendentes de 2009 foi delegada ao agente; o destino é um lote
+  pendente de revisão em dados/validacao/2009. Não aprovar nem gravar CSVs.
+- O usuário pediu execução no terminal integrado do VSCode e registro legível
+  da sequência, para acompanhar e consultar o andamento posteriormente.
+
+## Mestrado em andamento e conclusão não atualizada — orientação de 31/10/2026
+
+- Colete também o mestrado em Desenvolvimento Regional na FURB declarado
+  como Em andamento. A orientação do professor foi raspar e sinalizar que a
+  conclusão não foi atualizada, combinando esse sinal com a última atualização.
+- Preserve a situação acadêmica Em andamento, o período e o ano de obtenção
+  exatamente como declarados. Não invente uma data de conclusão nem mude a coorte.
+- Persista nos metadados `situacao_mestrado_lattes`,
+  `conclusao_mestrado_nao_atualizada` (1 para andamento, 0 para conclusão declarada,
+  vazio quando desconhecido) e `ultima_atualizacao_lattes`.
+- O sinalizador é o tratamento metodológico autorizado; não converte a situação
+  acadêmica da fonte em Concluída. Data ausente na fonte permanece ausente.
+- Recupere os dados dos HTMLs preservados e gere pacote pendente de revisão.
+  Continuam obrigatórias a conferência de unicidade e a confirmação do salvamento.

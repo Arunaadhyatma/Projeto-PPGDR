@@ -12,6 +12,46 @@ from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 from coleta.conferencia import conferir_evidencias_revisao
 from coleta.selecao_resultado import validar_formacao_automatica
 from coleta.validacao import calcular_hash
+from coleta.verificacao_candidatos import reprocessar_verificacao
+
+
+def _completar_diagnostico(selecionado, verificacao):
+    """Conclui somente a última inspeção cujo HTML e página estão comprovados."""
+    from coleta.curriculo_lote import extrair_curriculo_confirmado
+    from coleta.verificacao_candidatos import registrar_candidato, concluir_relatorio
+    diagnostico = selecionado.get('diagnostico_interrupcao')
+    itens = verificacao.get('candidatos', [])
+    total = verificacao.get('total_resultados')
+    if (verificacao.get('busca_completa') is not False or verificacao.get('estado') != 'incompleto'
+            or type(total) is not int or len(itens) != total - 1 or not itens
+            or not isinstance(diagnostico, dict) or diagnostico.get('estado_documento') != 'complete'
+            or not isinstance(diagnostico.get('candidato'), dict)
+            or not isinstance(diagnostico.get('html'), str)):
+        return verificacao
+    candidato = diagnostico['candidato']
+    if any(x['candidato'].get('acao_detalhe') == candidato.get('acao_detalhe') for x in itens):
+        return verificacao
+    pagina = diagnostico.get('pagina')
+    if type(pagina) is not int or pagina < 1:
+        # Compatibilidade com o diagnóstico anterior, sem campo de página:
+        # posições 1..total, todas na página 1, comprovam uma única página.
+        posicoes = [x['candidato'].get('posicao') for x in itens] + [candidato.get('posicao')]
+        if (any(x.get('pagina') != 1 for x in itens)
+                or any(type(n) is not int for n in posicoes)
+                or sorted(posicoes) != list(range(1, total + 1))):
+            return verificacao
+        pagina = 1
+    try:
+        curriculo = extrair_curriculo_confirmado(
+            {'type': 'page', 'url': 'https://buscatextual.cnpq.br/buscatextual/visualizacv.do'},
+            candidato, html=diagnostico['html'])
+    except (RuntimeError, ValueError):
+        return verificacao  # Página incompleta ou identidade incerta não é exclusão.
+    novo = deepcopy(verificacao)
+    novo['candidatos'].append(registrar_candidato(candidato, pagina, curriculo,
+        nivel=novo.get('nivel_formacao', 'Mestrado')))
+    concluir_relatorio(novo)
+    return novo
 
 
 def _reextrair(dados, html, ids, referencia):
@@ -26,6 +66,13 @@ def _reextrair(dados, html, ids, referencia):
                  "html_validacao": html}
     if "origem_fila" in dados:
         resultado["origem_fila"] = deepcopy(dados["origem_fila"])
+    if 'verificacao_selecao' in dados:
+        verificacao = reprocessar_verificacao(dados['verificacao_selecao'])
+        positivos = [x for x in verificacao['candidatos'] if x['elegivel']]
+        if (verificacao.get('busca_completa') is not True or verificacao.get('estado') != 'unico'
+                or len(positivos) != 1 or positivos[0]['dados']['id_lattes'] != identidade):
+            raise ValueError('A seleção deixou de confirmar um único currículo; original preservado.')
+        resultado['verificacao_selecao'] = verificacao
     return resultado
 
 
@@ -49,7 +96,7 @@ def reprocessar_pacote(caminho: Path, *, pasta: Path | None = None) -> Path:
     contexto = deepcopy(conteudo.get("contexto_lote"))
     selecionados = contexto.get("selecionados") if isinstance(contexto, dict) else None
     tem_evidencias = isinstance(selecionados, list) and any(
-        isinstance(x, dict) and "evidencia_revisao" in x for x in selecionados)
+        isinstance(x, dict) and ("evidencia_revisao" in x or 'verificacao_selecao' in x) for x in selecionados)
     if not itens and not tem_evidencias:
         raise ValueError("Pacote sem currículos ou evidências para reprocessar.")
     erros = conferir_evidencias_revisao(conteudo, conferir_elegibilidade=False)
@@ -86,6 +133,20 @@ def reprocessar_pacote(caminho: Path, *, pasta: Path | None = None) -> Path:
                         origem.get(k) != selecionado.get(k)
                         for k in ("id_fila", "nivel_formacao", "ano_defesa_informado")):
                     raise ValueError("Origem do currículo não corresponde ao contexto da fila.")
+            elif 'verificacao_selecao' in selecionado:
+                from coleta.populacao import normalizar
+                if normalizar(selecionado['verificacao_selecao'].get('consulta')) != normalizar(selecionado.get('nome_busca')):
+                    raise ValueError('A consulta da evidência não corresponde à fila.')
+                verificacao = reprocessar_verificacao(selecionado['verificacao_selecao'])
+                verificacao = _completar_diagnostico(selecionado, verificacao)
+                selecionado['verificacao_selecao'] = verificacao
+                if verificacao.get('busca_completa') is True and verificacao.get('estado') == 'unico':
+                    evidencia = next(x for x in verificacao['candidatos'] if x['elegivel'])
+                    dados = {**evidencia['dados'], 'origem_fila': {k: selecionado[k] for k in
+                        ('id_fila', 'nivel_formacao', 'ano_defesa_informado')}, 'verificacao_selecao': verificacao}
+                    resultado = _reextrair(dados, evidencia['html'], ids, 'Evidência da seleção')
+                    selecionado.pop('verificacao_selecao')
+                    selecionado['estado'] = 'extraido'
             elif "evidencia_revisao" in selecionado:
                 evidencia = selecionado["evidencia_revisao"]
                 resultado = _reextrair(evidencia["dados"], evidencia["html"], ids, "Evidência excluída")

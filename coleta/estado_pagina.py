@@ -8,6 +8,10 @@ class EstadoColetaError(RuntimeError):
     """Diagnóstico controlado, sem URLs ou identificadores pessoais."""
 
 
+class StaleFileHandleError(EstadoColetaError):
+    """Falha explícita do servidor; autoriza repetir a mesma busca após espera."""
+
+
 def classificar_estado(fatos):
     if not isinstance(fatos, dict):
         raise ValueError("Estado da página inválido.")

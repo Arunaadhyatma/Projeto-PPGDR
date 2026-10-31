@@ -30,12 +30,18 @@ def ler_csv(caminho, campos):
         obrigatorios = set(campos)
         if caminho.name == "formacao.csv":
             obrigatorios.discard("ano_obtencao")  # Compatibilidade com o cabeçalho anterior.
+        if caminho.name == 'metadados_curriculos.csv':
+            obrigatorios.difference_update({'situacao_mestrado_lattes', 'conclusao_mestrado_nao_atualizada'})
         if not obrigatorios.issubset(leitor.fieldnames or []):
             raise ValueError(f"Cabeçalho inválido: {caminho.name}")
         registros = list(leitor)
     if caminho.name == "formacao.csv":
         for registro in registros:
             registro.setdefault("ano_obtencao", "")
+    if caminho.name == 'metadados_curriculos.csv':
+        for registro in registros:
+            registro.setdefault('situacao_mestrado_lattes', '')
+            registro.setdefault('conclusao_mestrado_nao_atualizada', '')
     if any(None in r or any(r.get(c) is None for c in campos) for r in registros):
         raise ValueError(f"Linha incompleta: {caminho.name}")
     return registros
@@ -86,11 +92,20 @@ def conferir_salvamento(caminho, *, raiz=Path(".")):
             encontrados = [r for r in tabelas[dimensao] if r["id_pesquisa"] == identificador]
             if dimensao in ("resumo_curriculo", "ultima_atualizacao_lattes"):
                 esperados = [{dimensao: curriculo[dimensao]}]
+                if dimensao == 'ultima_atualizacao_lattes':
+                    from coleta.populacao import metadados_mestrado
+                    esperados[0].update(metadados_mestrado(curriculo))
             else:
                 esperados = curriculo[dimensao]
                 if not isinstance(esperados, list):
                     raise ValueError("Dimensão inválida no pacote.")
             comparar = [c for c in campos if c not in ("id_pesquisa", "data_coleta")]
+            if (dimensao == 'ultima_atualizacao_lattes'
+                    and not curriculo.get('evidencia_populacao', {}).get('conclusao_mestrado_nao_atualizada')
+                    and encontrados and all(not r.get('situacao_mestrado_lattes')
+                        and not r.get('conclusao_mestrado_nao_atualizada') for r in encontrados)):
+                # Linhas antigas ainda não recoletadas não ganham classificação por suposição.
+                comparar = ['ultima_atualizacao_lattes']
             def chave(registro):
                 if any(c not in registro and c != "ano_obtencao" for c in comparar):
                     raise ValueError("O pacote contém registro incompleto.")

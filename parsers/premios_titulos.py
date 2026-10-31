@@ -2,19 +2,24 @@ import re
 
 from bs4 import BeautifulSoup
 
+UF_BRASIL = set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split())
 
 def _instituicao_explicita(texto: str) -> bool:
     """Identifica entidades declaradas, sem usar cursos ou prêmios anteriores."""
+    if texto in UF_BRASIL:
+        return False  # Localização ao fim do título não é entidade concedente.
     # Grafias observadas no campo concedente; preserva a caixa da fonte.
-    if texto.casefold() in {"apdesign", "fapergs", "univille", "cumulus association"}:
+    if texto.casefold() in {"apdesign", "fapergs", "univille", "cumulus association",
+                            "vitru educação", "junior achievement santa catarina",
+                            "ibes - instituto blumenauense de ensino superior"}:
         return True
     if re.match(r"^(?:Cursos?|TCCs?|Engenharias?|Pedagogia|Administração|Ciências|Turma|"
                 r"Primeir[oa]|Paraninfa|Professor[ae]?|Homenagead[oa])\b", texto, re.I):
         return False
     return bool(re.match(
-        r"^(?:Universidade|Faculdade|Fundação|Federação|Instituto|Instituição|"
+        r"^(?:(?:Pontifícia|Pontificia)\s+Universidade|Universidade|Universidad|Facultad|Faculdade|Fundação|Federação|Instituto|Instituição|"
         r"Centro|Escola|Associação|Sociedade|Prefeitura|Ministério|Secretaria|"
-        r"Governo|Conselho|Academia|Serviço|Sindicato|Câmara|Assembleia|Senado|Ordem)\b",
+        r"Governo|Conselho|Academia|Serviço|Sindicato|Câmara|Assembleia|Senado|Ordem|Polícia)\b",
         texto, re.I,
     ) or re.match(r"^(?:[A-Z][A-Z0-9]{1,}|UnC|CNPq)(?=\b|[-/])", texto))
 
@@ -26,6 +31,10 @@ def separar_descricao(descricao: str) -> tuple[str, str | None]:
         titulo = descricao[:virgula.start()].strip()
         entidade = descricao[virgula.end():].strip().removesuffix(".").strip()
         if titulo and _instituicao_explicita(entidade):
+            if re.match(r'^(?:Universidad|Universidade)\b', entidade, re.I) and ',' in titulo:
+                prefixo, unidade = titulo.rsplit(',', 1)
+                if prefixo.strip() and re.match(r'^(?:Facultad|Faculdade)\s+de\s+\S', unidade.strip(), re.I):
+                    titulo, entidade = prefixo.strip(), unidade.strip() + ', ' + entidade
             # Uma sequência final de siglas institucionais pertence ao mesmo
             # campo concedente. Preserva a lista sem mover siglas para o prêmio.
             if re.fullmatch(r"[A-Z][A-Z0-9]{1,}(?:[-/][A-Z0-9]+)*", entidade):

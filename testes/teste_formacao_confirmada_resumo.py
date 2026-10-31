@@ -74,7 +74,7 @@ class TestConfirmacaoComFontes(unittest.TestCase):
         with self.assertRaises(ForaDaPopulacaoError): validar_populacao(c)
 
     def test_outra_instituicao_interrupcao_e_doutorado_nao_sao_equivalentes(self):
-        for campo, valor in (('instituicao', 'Universidade Fictícia'), ('situacao', 'Em andamento'),
+        for campo, valor in (('instituicao', 'Universidade Fictícia'),
                              ('situacao', 'Interrompida'), ('tipo_formacao', 'Doutorado'), ('curso', 42)):
             c = curriculo_ficticio(); c['formacao'][0][campo] = valor
             with self.subTest(campo=campo, valor=valor), self.assertRaises(ForaDaPopulacaoError):
@@ -152,7 +152,7 @@ class TestConfirmacaoComFontes(unittest.TestCase):
             <div class="resultado"><ol><li>Fictício</li></ol></div>'''}
         nomes = ('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados','inspecionar_previa',
                  'abrir_detalhes_candidato','aguardar_detalhes_candidato','aguardar_previa_candidato','confirmar_resumo_candidato',
-                 'capturar_ids_curriculos','acionar_abertura_curriculo','aguardar_curriculo_confirmado','fechar_aba_extraida')
+                 'capturar_ids_curriculos','acionar_abertura_curriculo','aguardar_curriculo_confirmado','fechar_aba_extraida','fechar_previa')
         mocks = {n: Mock() for n in nomes}
         mocks['aguardar_resultados'].return_value = leitura
         mocks['inspecionar_previa'].return_value = resumo_compativel(RESUMO)

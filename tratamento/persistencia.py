@@ -68,7 +68,9 @@ CAMPOS_PRODUCOES = [
 
 CAMPOS_METADADOS = [
     "id_pesquisa",
-    "ultima_atualizacao_lattes"
+    "ultima_atualizacao_lattes",
+    "situacao_mestrado_lattes",
+    "conclusao_mestrado_nao_atualizada",
 ]
 
 CAMPOS_CITACOES = [
@@ -154,12 +156,17 @@ def _substituir_registros(caminho: Path, campos: list[str], id_pesquisa: str, no
 
     _salvar_csv(caminho, campos, todos)
 
-def salvar_metadados(id_pesquisa: str, ultima_atualizacao_lattes: str | None) -> None:
+def salvar_metadados(id_pesquisa: str, ultima_atualizacao_lattes: str | None,
+                     *, situacao_mestrado_lattes: str | None = None) -> None:
     """
     Salva os metadados gerais do currículo, mantendo apenas um registro por egresso.
     """
 
-    registro = {"ultima_atualizacao_lattes": ultima_atualizacao_lattes or ""}
+    registro = {"ultima_atualizacao_lattes": ultima_atualizacao_lattes or "",
+                "situacao_mestrado_lattes": situacao_mestrado_lattes,
+                "conclusao_mestrado_nao_atualizada": (
+                    1 if situacao_mestrado_lattes == 'Em andamento' else
+                    0 if situacao_mestrado_lattes == 'Concluída' else None)}
 
     _substituir_registros(ARQUIVO_METADADOS, CAMPOS_METADADOS, id_pesquisa, [registro])
 
@@ -176,7 +183,8 @@ def salvar_coleta(id_pesquisa: str, resultado: dict) -> None:
         _substituir_registros(ARQUIVO_ATIVIDADES, CAMPOS_ATIVIDADES, id_pesquisa, resultado["atividades_profissionais"])
     if "producoes_academicas" in resultado:
         _substituir_registros(ARQUIVO_PRODUCOES, CAMPOS_PRODUCOES, id_pesquisa, resultado["producoes_academicas"])
-    salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"))
+    salvar_metadados(id_pesquisa, resultado.get("ultima_atualizacao_lattes"),
+                     situacao_mestrado_lattes=resultado.get('situacao_mestrado_lattes'))
     if "citacoes" in resultado:
         _adicionar_registros_historicos(ARQUIVO_CITACOES, CAMPOS_CITACOES, id_pesquisa, resultado["citacoes"])
     if "orientacoes" in resultado:

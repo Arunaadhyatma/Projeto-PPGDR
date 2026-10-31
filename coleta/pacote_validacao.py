@@ -10,6 +10,25 @@ from coleta.validacao import (
 
 from coleta.validacoes_locais import (CAMPOS_LISTAS, validar_curriculo)
 
+
+def pasta_por_ano(pasta, curriculos, contexto_lote=None):
+    """Organiza o destino padrão pelo ano de egresso, nunca pela obtenção."""
+    pasta = Path(pasta)
+    if pasta.resolve() != Path('dados/validacao').resolve():
+        return pasta
+    origens = (contexto_lote.get('selecionados') if isinstance(contexto_lote, dict)
+               else [x.get('dados', {}).get('origem_fila') for x in curriculos if isinstance(x, dict)])
+    if not isinstance(origens, list) or not origens:
+        return pasta
+    anos = [x.get('ano_defesa_informado') if isinstance(x, dict) else None for x in origens]
+    if any(type(ano) is not int or not 1900 <= ano <= 2099 for ano in anos) or len(set(anos)) != 1:
+        return pasta  # Um lote de vários anos permanece íntegro; não divide o hash.
+    destino = pasta/str(anos[0])
+    if destino.resolve().parent != pasta.resolve():
+        raise ValueError('A pasta do ano está fora da pasta de validação.')
+    return destino
+
+
 def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], pasta: Path = Path("dados/validacao"), *, contexto_lote: dict | None = None) -> Path:
     """
     Gera um pacote pendente para revisão manual.
@@ -56,7 +75,7 @@ def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], past
     # Serializa antes de criar o arquivo para detectar conteúdo inválido.
     texto = json.dumps(pacote, ensure_ascii=False, indent=2, allow_nan=False)
 
-    pasta = Path(pasta)
+    pasta = pasta_por_ano(pasta, curriculos, contexto_lote)
     pasta.mkdir(parents=True, exist_ok=True)
 
     caminho = pasta / f"lote_{lote_id}.json"
@@ -94,7 +113,8 @@ def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/
             except ForaDaPopulacaoError:
                 pass
             else:
-                if evidencia.get("fonte_curso") == "resumo_curriculo":
+                if (evidencia.get("fonte_curso") == "resumo_curriculo"
+                        or evidencia.get('situacao_lattes') == 'Em andamento'):
                     curriculo = {**curriculo, "evidencia_populacao": evidencia}
         erros_locais.extend(
             validar_curriculo(curriculo, referencia)

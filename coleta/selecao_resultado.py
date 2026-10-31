@@ -81,6 +81,15 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
     if criterios["nivel_formacao"] == "Mestrado":
         try:
             evidencia = validar_populacao(curriculo)
+            if evidencia.get('situacao_lattes') == 'Em andamento':
+                formacao = curriculo['formacao'][evidencia['formacao_numero'] - 1]
+                # Não usa início ou obtenção como término de uma formação em andamento.
+                return {'campo_ano_utilizado': None, 'ano_utilizado': None,
+                        'ano_fim_periodo': formacao.get('ano_fim'),
+                        'ano_fila_informado': criterios['ano_conclusao'],
+                        'divergencia_ano_fila': False,
+                        'situacao_lattes': 'Em andamento', 'conclusao_confirmada_no_lattes': False,
+                        'ultima_atualizacao_lattes': curriculo.get('ultima_atualizacao_lattes')}
             if evidencia.get("fonte_curso") == "resumo_curriculo":
                 evidencia_resumo = evidencia["formacao_numero"]
         except ForaDaPopulacaoError:

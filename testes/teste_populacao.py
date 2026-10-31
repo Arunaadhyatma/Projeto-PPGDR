@@ -27,7 +27,7 @@ class TestPopulacao(unittest.TestCase):
             validar_populacao({"formacao": [self.f]})
 
     def test_instituicao_curso_tipo_e_situacao_exigem_correspondencia(self):
-        for campo, valores in {"situacao": ["Em andamento", "Interrompida", None],
+        for campo, valores in {"situacao": ["Interrompida", None],
                               "curso": ["Desenvolvimento Regional e Meio Ambiente", "Administração", None],
                               "instituicao": ["Universidade Fictícia", None],
                               "tipo_formacao": ["Graduação", "Especialização", None]}.items():

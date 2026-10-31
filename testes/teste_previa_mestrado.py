@@ -9,6 +9,7 @@ from coleta.procurar_candidato import procurar_candidato
 from coleta.estado_pagina import EstadoColetaError
 from coleta import busca_assistida as fluxo
 from coleta.populacao import ForaDaPopulacaoError
+from coleta.verificacao_candidatos import SelecaoPendenteError
 from testes.populacao_ficticia import formacao_elegivel
 
 
@@ -200,7 +201,7 @@ class TestFluxoFormacaoPrevia(unittest.TestCase):
         nomes = ('localizar_aba_busca', 'preencher_nome_busca', 'acionar_busca', 'aguardar_resultados',
                  'inspecionar_previa', 'abrir_detalhes_candidato', 'aguardar_detalhes_candidato',
                  'aguardar_previa_candidato', 'confirmar_resumo_candidato', 'capturar_ids_curriculos',
-                 'acionar_abertura_curriculo', 'aguardar_curriculo_confirmado', 'fechar_aba_extraida')
+                 'acionar_abertura_curriculo', 'aguardar_curriculo_confirmado', 'fechar_aba_extraida', 'fechar_previa')
         mocks = {nome: Mock() for nome in nomes}
         mocks['aguardar_resultados'].return_value = leitura
         mocks['inspecionar_previa'].return_value = True
@@ -211,7 +212,7 @@ class TestFluxoFormacaoPrevia(unittest.TestCase):
             if elegivel:
                 resultado = fluxo.executar_busca_assistida('Pessoa Fictícia', egresso=egresso)
             else:
-                with self.assertRaises(ForaDaPopulacaoError):
+                with self.assertRaises(SelecaoPendenteError):
                     fluxo.executar_busca_assistida('Pessoa Fictícia', egresso=egresso)
                 resultado = None
         mocks['inspecionar_previa'].assert_called_once_with(leitura, leitura['resultados'][0])

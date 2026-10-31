@@ -4,6 +4,14 @@ Scraper em Python para coletar informações de currículos já carregados no Br
 
 ## Preparação
 
+Os lotes de um único ano de egresso são organizados em `dados/validacao/ANO`,
+com as respectivas revisões na mesma pasta. A organização usa a classificação
+da fila, sem inferir o ano pelo período ou pela obtenção do Lattes. Novos lotes
+com um único ano usam essa estrutura automaticamente. Lotes sem ano de origem
+ou com vários anos permanecem íntegros na pasta principal. Os comandos
+`analisar-lote`, `listar-lotes` e a recuperação de rascunhos procuram também nas
+subpastas; a revisão e o reprocessamento usam o endereço atual do arquivo.
+
 Execute na pasta do repositório. Na primeira utilização:
 
 ```powershell
@@ -56,7 +64,7 @@ coletar-lote
 
 Escolha Mestrado ou Doutorado, o ano (Enter para todos) e a quantidade máxima (Enter para todos do filtro). As filas devem existir em `dados/restritos/fila_candidatos_mestrado.json` e `dados/restritos/fila_candidatos_doutorado.json`.
 
-Deixe uma única página de busca do Lattes aberta no Brave iniciado com depuração. O retorno por **Nova consulta** é automático. Siga as pausas do terminal, confirme o candidato e resolva qualquer CAPTCHA manualmente. Quando não houver extração, **P** pula a pessoa e **E** encerra o lote. A fila não é atualizada nesta etapa. Observe também a instrução do terminal para fechar a aba de currículo da sequência anterior, evitando sua reutilização pelo navegador.
+Deixe uma única página de busca do Lattes aberta no Brave iniciado com depuração. O retorno por **Nova consulta** é automático. Na coleta da fila, descrições, pré-resumos e currículos são conferidos sem pedir confirmação de identidade ao operador. Resolva eventual CAPTCHA manualmente. Uma única formação compatível permite a associação; nenhum ou vários compatíveis ficam pendentes, com evidências, e o lote segue. A fila só é atualizada após aprovação e salvamento. O programa fecha apenas as abas que abriu e cuja extração preservou; fechamento incerto interrompe a sequência.
 
 O resultado é um pacote pendente. Se algum nome for pulado ou o lote for interrompido, o pacote é marcado como parcial e registra os nomes extraídos e não concluídos. Sem extrações, nenhum pacote é gerado. Cadastros e CSVs não são gravados por esse comando.
 
@@ -208,7 +216,26 @@ Após concluir uma funcionalidade, executar a suíte e revisar as alterações, 
 
 ## Abertura automática do currículo
 
-Após a confirmação do resumo no terminal, o programa confere a prévia e a função
+O segundo `h2.nome` pode ser uma anotação de bolsa do CNPq, como Fixação de
+Recursos Humanos. Ela é reconhecida como anotação apenas quando está no mesmo
+bloco de identidade, integralmente em `span.texto`, e segue o formato de bolsa,
+instituição CNPq e nível. O nome real continua exigindo correspondência com o
+candidato; dois nomes pessoais, marcadores fora desse bloco e texto adicional
+continuam bloqueados. O reprocessamento pode concluir a última inspeção a partir
+do diagnóstico preservado quando todos os resultados e a página estão
+comprovados, sem abrir o navegador nem alterar o pacote original.
+
+Currículos sem formação e atuação também são reconhecidos quando o documento
+terminou de carregar, a página de currículo tem o bloco de identidade e a seção
+Identificação, o nome corresponde ao resultado aberto e o ID Lattes é válido.
+As listas vazias permanecem vazias; não comprovam o mestrado e não impedem
+conferir os demais resultados. O HTML é preservado antes de fechar somente a
+aba criada pelo programa. Página parcial, identidade divergente e falhas de
+carregamento continuam bloqueando a seleção. Em falhas reconhecidas de leitura,
+o último HTML observado acompanha o diagnóstico do lote, sem ser promovido a
+currículo aprovado.
+
+Após selecionar um candidato para inspeção, o programa confere a prévia e a função
 interna de abertura, verifica se o botão está visível e desobstruído e envia um
 clique de mouse pelo navegador. Em seguida, observa a nova aba e confere a identidade
 antes de extrair. Uma resposta perdida do clique não provoca outro clique automático.
@@ -219,18 +246,35 @@ extração, validação e fechamento somente da nova aba, sem salvar dados.
 
 ## População da pesquisa e seleção automática
 
-Somente são incluídos currículos com **mestrado concluído em Desenvolvimento
-Regional na FURB**, declarado na formação acadêmica. Doutorado, vínculo com a
+São incluídos currículos com **mestrado em Desenvolvimento Regional na FURB**,
+declarado na formação acadêmica como **Concluída** ou **Em andamento**.
+A situação original é preservada: o programa não transforma andamento em conclusão.
+Doutorado, vínculo com a
 FURB ou menção no resumo não substituem esse requisito. Um doutor pode ser
 incluído se também tiver o mestrado exigido. As demais dimensões de seu currículo
 continuam sendo coletadas normalmente.
 
+Conforme orientação do professor em 31/10/2026, os registros em andamento recebem
+a sinalização **conclusão do mestrado não atualizada no Lattes**, combinada com a
+última atualização do currículo. Em `metadados_curriculos.csv`,
+`situacao_mestrado_lattes` preserva a situação, e
+`conclusao_mestrado_nao_atualizada` vale `1` para andamento, `0` para conclusão
+declarada e vazio quando não há classificação. Esse sinalizador não fornece uma
+data de conclusão nem altera a coorte da fila. A última atualização ausente na
+fonte permanece vazia. Registros antigos de outros egressos continuam preservados;
+as novas colunas ficam vazias até a atualização desses registros.
+
+O pacote identifica a formação usada na inclusão, a situação e a data da fonte.
+HTMLs anteriormente excluídos por andamento podem ser reprocessados, mantendo o
+original e gerando novo pacote pendente de revisão. Não é necessário repetir a
+busca quando a evidência preservada já permite recuperar os dados.
+
 Na busca por pessoa da fila, o nome é uma referência, sem exigir igualdade dos
-nomes retornados. A formação tem prioridade: descrições e pré-resumos são
-conferidos em todas as páginas. Candidatos compatíveis aparecem em ordem de
-proximidade do nome. Mais de um candidato compatível exige escolha; um nome
-diferente da fila exige confirmação do resumo. Uma correspondência única de
-formação com nome igual ao da fila pode seguir automaticamente no lote.
+nomes retornados. Descrições e pré-resumos são conferidos em todas as páginas.
+As menções à formação e a proximidade do nome ordenam a inspeção; todos os
+currículos completos são conferidos para estabelecer a unicidade. O único
+compatível é associado automaticamente, inclusive com variação de nome.
+Nenhum ou mais de um compatível ficam pendentes e o lote segue sem pedir escolha.
 A descrição da lista pode mostrar apenas o doutorado; isso não exclui a pessoa
 nem comprova seu mestrado. O critério de inclusão é aplicado também à escolha manual,
 à leitura de abas abertas e antes da aprovação/salvamento dos pacotes.
@@ -247,9 +291,9 @@ comparam o fim do período com a fila são apenas diagnóstico; não redefinem o
 de egresso e não constituem motivo independente de reprovação. O critério de
 mestrado também vale se a fila selecionada for a de doutorado.
 
-Quando a identidade está confirmada mas o mestrado não é comprovado, o programa
-fecha apenas a nova aba e continua o lote sem incluir esse currículo. A pessoa
-fica como `formacao_nao_confirmada` no contexto do lote; a fila não é marcada como
+O programa fecha apenas a nova aba e preserva o HTML antes de examinar outro
+resultado. Uma consulta sem associação única fica como `selecao_pendente`, com
+motivo `sem_formacao` ou `ambiguo`, no contexto do lote. A fila não é marcada como
 coletada ou não localizada. Falha no fechamento impede avançar com estado incerto.
 Aprovação por hash e confirmação de salvamento permanecem obrigatórias.
 
@@ -341,31 +385,29 @@ Controles próximo/anterior também são interpretados pelo destino renderizado,
 inclusive quando o destino seguinte não aparece como número na janela atual.
 O CAPTCHA continua manual; não se refaz a pesquisa se a navegação ficar incerta.
 
-A correspondência de formação exige descrição ou pré-resumo explícito do
-mestrado em Desenvolvimento Regional na FURB, sem filtrar por nome exato.
-O ano da descrição não é usado
-como turma: a formação e o término do período são conferidos no currículo completo.
-Só após conferir todas as páginas uma correspondência pode ser considerada única.
-O programa retorna à página do candidato e confere o snapshot antes de abrir o
-resumo. Nos lotes, uma correspondência única de formação e nome igual ao da fila
-pode seguir automaticamente; nomes diferentes exigem confirmação do resumo.
-Na busca individual permanece a confirmação do resumo.
+A descrição e o pré-resumo são pistas; não precisam declarar explicitamente o
+mestrado para que o currículo seja aberto. São priorizados Desenvolvimento
+Regional, FURB e suas denominações completas, mestre/mestra, mestrado e
+pós-graduado. Este último termo não equivale automaticamente a mestrado.
+Cada currículo completo é conferido contra o nome do resultado efetivamente
+aberto. O ano da descrição não determina a coorte. Só após conferir todas as
+páginas e todos os currículos se associa o único compatível.
 
-Mais de uma correspondência exige escolha manual, com indicação da página de
-origem e ordenação pela proximidade do nome da fila. Se nenhuma descrição ou
-pré-resumo comprovar o mestrado, todos os candidatos permanecem disponíveis para
-conferência manual: a ausência da formação no resumo não comprova sua ausência
-no currículo. Nenhuma diferença de nome, isoladamente, permite pular uma pessoa
-ou concluir inexistência de currículo.
+Múltiplas formações compatíveis mantêm a associação pendente, sem pergunta ao
+operador e sem escolher pela semelhança do nome. A ausência de confirmação também
+fica registrada com os HTMLs, sem concluir inexistência de currículo. A busca
+individual sem fila conserva a seleção assistida.
 Mudança de consulta, total, página incompleta ou controles indisponíveis interrompe
 a varredura, preservando as extrações anteriores. A seleção não dispensa a
 validação do currículo nem a revisão obrigatória antes de persistir.
 
-A análise das descrições também se aplica quando todos os resultados cabem em uma página. Um único candidato com a formação procurada tem seu resumo aberto; se o nome divergir da fila, a identidade será confirmada pelo operador. Duas correspondências mantêm a escolha manual. O ano da descrição não determina a coorte da fila.
+A mesma conferência se aplica quando todos os resultados cabem em uma página. O currículo escolhido é reaproveitado da extração já feita, sem reabrir a aba nem pedir confirmação do operador. O ano da descrição não determina a coorte da fila.
 
 O `ano_obtencao` preserva o inteiro declarado no HTML, inclusive valores anômalos como `2803`. O pacote registra essas ocorrências em `avisos_locais`, também exibidos na auditoria e na revisão; não são corrigidas por suposição. O ano de egresso da fila (`origem_fila.ano_defesa_informado`), o período (`periodo_original`, `ano_inicio`, `ano_fim`) e a obtenção são informações distintas. Diferenças entre elas não reclassificam automaticamente o egresso. Reprocesse o pacote após corrigir um parser para renovar os dados, os avisos e o hash, sempre com parecer pendente.
 
-Quando a descrição de um candidato não explicita o mestrado procurado, a coleta lê o pré-resumo do painel, vinculado ao mesmo candidato. Procura menção explícita a mestre/mestra ou mestrado em Desenvolvimento Regional na FURB. Fecha o painel antes de continuar a varredura das páginas. Isso se aplica a todos os nomes retornados, sem corte por semelhança. Uma correspondência única permite avançar; múltiplas correspondências mantêm a escolha manual. Ausência dessa menção não comprova ausência de mestrado. O currículo completo continua sujeito à conferência da formação e o pacote permanece pendente de revisão. CAPTCHA continua manual.
+Quando a descrição não explicita o mestrado, a coleta lê o pré-resumo vinculado ao mesmo candidato. Ausência de menção não impede abrir o currículo e conferir a formação. Os resumos toleram formas como “Mestre em Desenvolvimento Regional - FURB” e “Mestre pelo Programa de Pós-Graduação em Desenvolvimento Regional da Universidade Regional de Blumenau”. Não se juntam curso e instituição de frases independentes nem se interpreta docência como titulação. CAPTCHA continua manual.
+
+As verificações ficam em `verificacao_selecao`, no currículo selecionado ou no registro pendente do contexto. Incluem consulta original, página, candidato, dados, HTML e resultado de cada inspeção. A auditoria reextrai os HTMLs e verifica a identidade e a unicidade. Um lote sem aprováveis ainda gera pacote de diagnóstico se houver evidências. O reprocessamento mantém ambiguidades e só promove uma correspondência única recuperada; não troca silenciosamente a identidade já selecionada.
 
 
 ## Prêmios e títulos com descrição ambígua
@@ -378,7 +420,7 @@ preserva a fonte sem inventar instituição ou exigir reconstrução manual pelo
 
 Na conferência da formação, o complemento `- Capes 5` (ou a anotação de avaliação entre parênteses) não muda a identificação do curso Desenvolvimento Regional. O texto integral do curso continua preservado nos dados. A variante institucional `Fundação Universidade Regional de Blumenau - FURB` também é reconhecida. Curso ausente continua ausente: menções ao mestrado no pré-resumo não preenchem o curso da formação por suposição.
 
-O resumo do próprio currículo pode confirmar o curso quando a seção acadêmica declara apenas “Mestrado.”: exige-se declaração explícita de Desenvolvimento Regional e FURB no resumo e um único mestrado concluído na FURB sem curso informado. O registro acadêmico original permanece intacto; `evidencia_populacao` registra a referência da formação, a fonte `resumo_curriculo` e as menções utilizadas. Isso também reconhece o formato “Mestrado em Desenvolvimento Regional, FURB (2005)” no pré-resumo. Resumo sozinho, formação interrompida, outra instituição, curso explicitamente diferente ou associação ambígua não autorizam inclusão automática. Os anos permanecem separados.
+O resumo do próprio currículo pode confirmar o curso quando a seção acadêmica declara apenas “Mestrado.”: exige-se declaração explícita de Desenvolvimento Regional e FURB no resumo e um único mestrado concluído ou em andamento na FURB sem curso informado. A situação é sempre a da formação acadêmica. O registro acadêmico original permanece intacto; `evidencia_populacao` registra a referência da formação, a fonte `resumo_curriculo` e as menções utilizadas. Isso também reconhece o formato “Mestrado em Desenvolvimento Regional, FURB (2005)” no pré-resumo. Resumo sozinho, formação interrompida, outra instituição, curso explicitamente diferente ou associação ambígua não autorizam inclusão automática. Os anos permanecem separados.
 
 Em Prêmios e títulos, uma lista final explícita de siglas institucionais separadas por vírgula é preservada integralmente em `instituicao_concedente`. O campo continua textual; a coleta não escolhe apenas a última instituição nem interpreta siglas de cursos, como TCC, como concedentes.
 
@@ -401,4 +443,4 @@ A conferência anterior à aprovação também reextrai as evidências excluída
 Rascunhos reconhecem pacotes sem aprováveis apenas quando a seleção e as evidências são consistentes. Recoletas positivas substituem a evidência correspondente; as evidências dos não recoletados são preservadas. Conflitos de identidade ou origem mantêm o rascunho anterior.
 
 
-A comparação da FURB tolera o ponto final da frase, inclusive quando o HTML não declara sigla ou país. O campo original permanece preservado. Nomes da busca com componentes intermediários adicionais, mantendo primeiro e último nomes e todos os componentes da consulta na mesma ordem, são apresentados para confirmação manual; essa variação não autoriza associação automática.
+A comparação da FURB tolera o ponto final da frase, inclusive quando o HTML não declara sigla ou país. O campo original permanece preservado. Variações de nome não são descartadas nem associadas por pontuação: a coleta da fila verifica os currículos completos e exige um único compatível. O nome original da fila e o nome do resultado inspecionado permanecem distintos nas evidências.

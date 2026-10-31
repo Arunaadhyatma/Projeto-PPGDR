@@ -1,6 +1,8 @@
 """Seleciona uma fila e reúne extrações assistidas para revisão obrigatória."""
 
 import json
+import time
+from datetime import datetime, timezone
 from copy import deepcopy
 from pathlib import Path
 
@@ -11,10 +13,11 @@ from coleta.menu_lotes import escolher_lote
 from coleta.nova_consulta import NovaConsultaError, preparar_nova_consulta
 from coleta.pacote_validacao import preparar_pacote_validacao, gerar_pacote_validacao
 from coleta.populacao import ForaDaPopulacaoError
-from coleta.estado_pagina import EstadoColetaError
+from coleta.estado_pagina import EstadoColetaError, StaleFileHandleError
 from coleta.rascunho_lote import localizar_rascunho, atualizar_rascunho, RascunhoError
 from coleta.espera_resultados import SemResultadosError
 from coleta.procurar_candidato import SemCorrespondenciaError
+from coleta.verificacao_candidatos import SelecaoPendenteError
 
 
 def _gerar_pacote(curriculos, pasta, contexto):
@@ -23,6 +26,37 @@ def _gerar_pacote(curriculos, pasta, contexto):
     return gerar_pacote_validacao([], [
         "Nenhum currículo aprovável; evidências excluídas preservadas para revisão e reprocessamento."
     ], pasta=pasta, contexto_lote=contexto)
+
+
+def _esperar_servidor(segundos=300):
+    limite = time.monotonic() + segundos
+    while True:
+        restante = limite - time.monotonic()
+        if restante <= 0:
+            return
+        time.sleep(min(1, restante))
+
+
+def _coletar_com_repeticao(item, registro):
+    while True:
+        try:
+            aba_busca = preparar_nova_consulta()
+            print('Busca simples pronta. Iniciando a próxima pesquisa automaticamente.')
+            print('Para interromper o lote, pressione Ctrl+C.')
+            return executar_busca_assistida(item['nome_busca'], egresso=item, aba_busca=aba_busca)
+        except StaleFileHandleError as erro:
+            historico = registro.setdefault('falhas_temporarias_servidor', [])
+            evento = {'ocorrido_em': datetime.now(timezone.utc).isoformat(), 'erro': 'Stale file handle'}
+            for campo in ('verificacao_selecao', 'diagnostico_interrupcao'):
+                valor = getattr(erro, campo, None)
+                if isinstance(valor, dict):
+                    evento[campo] = deepcopy(valor)
+            historico.append(evento)
+            registro['estado'] = 'aguardando_servidor'
+            print(f"Stale file handle para {item['nome_busca']}. Ocorrência {len(historico)}.")
+            print('Aguardando 5 minutos antes de repetir a busca desta mesma pessoa. Nenhum candidato será pulado por este erro.', flush=True)
+            _esperar_servidor(300)
+            print(f"Espera concluída. Refazendo a busca de {item['nome_busca']}.", flush=True)
 
 
 def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
@@ -54,10 +88,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         registro = contexto["selecionados"][numero]
         print(f"\nCandidato {numero + 1}/{len(lote)}: {item['nome_busca']}")
         try:
-            aba_busca = preparar_nova_consulta()
-            print("Busca simples pronta. Iniciando a próxima pesquisa automaticamente.")
-            print("Para interromper o lote, pressione Ctrl+C.")
-            curriculo = executar_busca_assistida(item["nome_busca"], egresso=item, aba_busca=aba_busca)
+            curriculo = _coletar_com_repeticao(item, registro)
             if curriculo is None:
                 registro["estado"] = "nao_concluido"
                 print("Nenhum currículo foi extraído para esta pessoa.")
@@ -90,6 +121,13 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
                 contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
                 print("Lote interrompido antes da próxima busca. Confira a aba no Brave.")
                 break
+        except SelecaoPendenteError as erro:
+            registro['estado'] = 'selecao_pendente'
+            registro['motivo'] = erro.verificacao_selecao['estado']
+            registro['verificacao_selecao'] = deepcopy(erro.verificacao_selecao)
+            print(str(erro))
+            print('Seguindo o lote automaticamente. Nenhuma associação feita para este nome.')
+            continue
         except SemCorrespondenciaError:
             registro["estado"] = "pulado_sem_extracao"
             registro["motivo"] = "sem_nome_exato_apos_todas_paginas"
@@ -122,12 +160,21 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             else:
                 contexto["motivo_interrupcao"] = "formacao_nao_confirmada"
             break  # Não avança com uma aba ainda aberta ou identidade incerta.
-        except (KeyboardInterrupt, EOFError):
+        except (KeyboardInterrupt, EOFError) as erro:
             registro["estado"] = "nao_concluido"
+            verificacao = getattr(erro, 'verificacao_selecao', None)
+            if isinstance(verificacao, dict):
+                registro['verificacao_selecao'] = deepcopy(verificacao)
             contexto["motivo_interrupcao"] = "interrompido_pelo_usuario"
             break
         except Exception as erro:
             registro["estado"] = "nao_concluido"
+            diagnostico = getattr(erro, 'diagnostico_interrupcao', None)
+            if isinstance(diagnostico, dict):
+                registro['diagnostico_interrupcao'] = deepcopy(diagnostico)
+            verificacao = getattr(erro, 'verificacao_selecao', None)
+            if isinstance(verificacao, dict):
+                registro['verificacao_selecao'] = deepcopy(verificacao)
             contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
             print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
             if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, EstadoColetaError)):
@@ -140,6 +187,9 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     contexto["total_extraido"] = len(curriculos)
     contexto["completo"] = len(curriculos) == len(selecionados)
     tem_evidencias = any(
+        isinstance(x.get('verificacao_selecao'), dict)
+        and bool(x['verificacao_selecao'].get('candidatos'))
+        or
         isinstance(x.get("evidencia_revisao"), dict)
         and isinstance(x["evidencia_revisao"].get("html"), str)
         and x["evidencia_revisao"]["html"].strip()

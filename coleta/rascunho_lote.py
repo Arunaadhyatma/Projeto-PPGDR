@@ -58,7 +58,9 @@ def _ler(caminho, original):
         # Pacote vazio arbitrário continua inválido. Só admite o formato de
         # diagnóstico com seleção íntegra, HTML, identidade e origem conferidos.
         tem_evidencias = isinstance(selecionados, list) and any(
-            isinstance(x, dict) and "evidencia_revisao" in x for x in selecionados)
+            isinstance(x, dict) and ("evidencia_revisao" in x or
+                isinstance(x.get('verificacao_selecao'), dict) and bool(x['verificacao_selecao'].get('candidatos')))
+            for x in selecionados)
         if not tem_evidencias:
             raise RascunhoError("Pacote sem currículos ou evidências válidas de revisão.")
         _chave(selecionados)
@@ -69,6 +71,10 @@ def _ler(caminho, original):
                 or any(x.get("estado") == "extraido" or "referencia" in x for x in selecionados)
                 or conferir_evidencias_revisao(c, conferir_elegibilidade=False)):
             raise RascunhoError("Pacote de evidências com contexto ou identidade inconsistentes.")
+        from coleta.verificacao_candidatos import conferir_verificacao
+        if any(conferir_verificacao(x['verificacao_selecao']) for x in selecionados
+               if 'verificacao_selecao' in x):
+            raise RascunhoError('Evidências da seleção inconsistentes no rascunho.')
     return pacote
 
 
@@ -82,8 +88,9 @@ def localizar_rascunho(selecionados, pasta):
     chave = _chave(selecionados)
     if not pasta.exists():
         return None
-    caminhos = [x for x in pasta.glob("lote_*.json")
-                if re.fullmatch(r"lote_[0-9a-f]{32}\.json", x.name)]
+    caminhos = [x for x in pasta.rglob("lote_*.json")
+                if re.fullmatch(r"lote_[0-9a-f]{32}\.json", x.name)
+                and x.resolve().is_relative_to(pasta.resolve())]
     if not caminhos:
         return None
     encontrados = []
@@ -138,6 +145,8 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
             x["id_fila"]: deepcopy(x) for x in anterior["contexto_lote"]["selecionados"]
             if "evidencia_revisao" in x
         }
+        verificacoes_anteriores = {x['id_fila']: deepcopy(x['verificacao_selecao'])
+            for x in anterior['contexto_lote']['selecionados'] if 'verificacao_selecao' in x}
         novos = {}
         for curriculo in curriculos:
             origem = curriculo.get("origem_fila")
@@ -163,6 +172,8 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
                 selecionado["preservado_da_coleta_anterior"] = True
                 preservados += 1
             else:
+                if identificador in verificacoes_anteriores and 'verificacao_selecao' not in selecionado:
+                    selecionado['verificacao_selecao'] = verificacoes_anteriores[identificador]
                 if identificador in evidencias_anteriores and "evidencia_revisao" not in selecionado:
                     anterior_selecionado = evidencias_anteriores[identificador]
                     selecionado["estado_ultima_tentativa"] = selecionado.get("estado")

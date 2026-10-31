@@ -35,7 +35,7 @@ function analisar-lote {
         Write-Host 'Nenhum pacote encontrado.'
         return
     }
-    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File |
+    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File -Recurse |
         Where-Object { $_.Name -match '^lote_[0-9a-f]{32}\.json$' } |
         Sort-Object LastWriteTime -Descending)
     if ($pacotes.Count -eq 0) {
@@ -44,7 +44,7 @@ function analisar-lote {
     }
     Write-Host 'Escolha o pacote para enviar ao ChatGPT (mais recentes primeiro):'
     for ($indice = 0; $indice -lt $pacotes.Count; $indice++) {
-        Write-Host ('{0} - {1} | {2}' -f ($indice + 1), $pacotes[$indice].LastWriteTime, $pacotes[$indice].Name)
+        Write-Host ('{0} - {1} | {2} | {3}' -f ($indice + 1), $pacotes[$indice].LastWriteTime, $pacotes[$indice].Directory.Name, $pacotes[$indice].Name)
     }
     Write-Host '0 - Cancelar'
     $resposta = Read-Host 'Numero do pacote'
@@ -62,7 +62,7 @@ function analisar-lote {
     Write-Host 'Solicite APROVADO ou REVISAR e o hash do conteudo conferido.'
     Write-Host 'Este comando apenas localiza o pacote; nao executa analise por IA nem registra aprovacao.'
     if ($AbrirPasta) {
-        Invoke-Item -LiteralPath $pastaValidacao
+        Invoke-Item -LiteralPath $escolhido.DirectoryName
     }
 }
 
@@ -75,7 +75,7 @@ function listar-lotes {
         return
     }
 
-    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File |
+    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File -Recurse |
         Where-Object { $_.Name -match '^lote_[0-9a-f]{32}\.json$' } |
         Sort-Object LastWriteTime -Descending)
 

@@ -1,11 +1,12 @@
-"""Confere descrições em todas as páginas; não abre nem aprova currículos."""
+"""Confere todas as páginas e permite verificar os currículos por formação."""
 from copy import deepcopy
 from difflib import SequenceMatcher
 import re
 
 from coleta.espera_resultados import conferir_resultados_carregados, normalizar_nome
 from coleta.estado_pagina import EstadoColetaError
-from coleta.populacao import instituicao_e_furb
+from coleta.populacao import INSTITUICOES
+from parsers.mencoes_mestrado import extrair_mencoes_mestrado, prioridade_formacao, menciona_mestrado_em_andamento
 from parsers.paginacao_busca import extrair_paginacao_busca
 
 
@@ -15,9 +16,9 @@ class SemCorrespondenciaError(RuntimeError):
 
 def descricao_compativel(candidato, nome):
     # O nome da fila é uma referência de busca, não um filtro de formação.
-    descricao = normalizar_nome(candidato.get("descricao", ""))
-    match = re.search(r"\bmestrado em desenvolvimento regional pel[ao]\s+([^,]+),", descricao)
-    return bool(match and instituicao_e_furb(match.group(1)))
+    texto = candidato.get('descricao', '')
+    return (bool(extrair_mencoes_mestrado(texto, INSTITUICOES))
+            or menciona_mestrado_em_andamento(texto, INSTITUICOES))
 
 
 def _proximidade_nome(nome_resultado, nome_busca):
@@ -56,7 +57,8 @@ def _ir(leitura, destino, navegar):
         leitura = navegar(leitura, proxima)
 
 
-def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conferir_previa=None):
+def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conferir_previa=None,
+                       conferir_curriculo=None):
     leitura = {k:v for k,v in leitura.items() if k != "selecao_automatica"}
     leitura = _ir(leitura, 1, navegar)
     positivos, candidatos = [], []
@@ -101,6 +103,52 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
     # Não se declara unicidade antes de conferir as páginas restantes.
     if not candidatos:
         raise SemCorrespondenciaError("Todas as páginas conferidas; nenhum candidato disponível nesta consulta.")
+    if conferir_curriculo is not None:
+        from coleta.verificacao_candidatos import registrar_candidato, concluir_relatorio, SelecaoPendenteError, descrever_resultado_formacao
+        if egresso is None:
+            raise ValueError('A seleção por formação exige os critérios da fila.')
+        # As menções só priorizam a inspeção. Todos os demais currículos também
+        # são conferidos, pois ausência de menção não comprova ausência do mestrado.
+        candidatos.sort(key=lambda item: (item in positivos,
+            prioridade_formacao(item[1].get('descricao', '')),
+            _proximidade_nome(item[1].get('nome'), nome)), reverse=True)
+        relatorio = {'versao': 1, 'consulta': nome, 'total_resultados': total,
+                     'nivel_formacao': egresso['nivel_formacao'],
+                     'busca_completa': False, 'estado': 'incompleto', 'candidatos': []}
+        cache = {}
+        try:
+            for alvo, candidato in candidatos:
+                leitura = _ir(leitura, alvo, navegar)
+                if (conferir_resultados_carregados(leitura, nome) is None
+                        or candidato not in leitura['resultados']
+                        or (extrair_paginacao_busca(leitura['html'])['total_resultados'] or 1) != total):
+                    raise EstadoColetaError('Os resultados mudaram antes da conferência do currículo.')
+                print(f"Conferindo formação no currículo completo de {candidato['nome']}...")
+                curriculo = conferir_curriculo(leitura, deepcopy(candidato))
+                registro = registrar_candidato(candidato, alvo, curriculo, nivel=egresso['nivel_formacao'])
+                relatorio['candidatos'].append(registro)
+                cache[curriculo['id_lattes']] = curriculo
+                print(descrever_resultado_formacao(registro))
+            positivos_confirmados = concluir_relatorio(relatorio)
+        except (Exception, KeyboardInterrupt) as erro:
+            extraido = getattr(erro, 'curriculo_extraido', None)
+            if isinstance(extraido, dict):
+                relatorio['candidatos'].append(registrar_candidato(candidato, alvo, extraido, nivel=egresso['nivel_formacao']))
+            erro.verificacao_selecao = deepcopy(relatorio)
+            raise
+        if len(positivos_confirmados) != 1:
+            raise SelecaoPendenteError(relatorio)
+        registro = positivos_confirmados[0]
+        escolhido = registro['candidato']
+        decisao = {'estado': 'automatico',
+                   'motivo': 'Único currículo com mestrado concluído em Desenvolvimento Regional na FURB após conferir todos os resultados.',
+                   'candidato': deepcopy(escolhido), 'criterios': {
+                       'nome': nome, 'nivel_formacao': egresso['nivel_formacao'],
+                       'curso': 'Desenvolvimento Regional', 'instituicao': 'FURB',
+                       'ano_conclusao': egresso['ano_defesa_informado']}}
+        return {**leitura, 'selecao_automatica': decisao,
+                '_curriculo_verificado': {**cache[registro['dados']['id_lattes']],
+                                          'verificacao_selecao': relatorio}}, deepcopy(escolhido)
     ordenar = lambda item: _proximidade_nome(item[1].get("nome"), nome)
     positivos.sort(key=ordenar, reverse=True)
     candidatos.sort(key=ordenar, reverse=True)

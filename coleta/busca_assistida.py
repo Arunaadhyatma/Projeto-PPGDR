@@ -26,7 +26,7 @@ from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.espera_resultados import aguardar_resultados, SemResultadosError
 from coleta.estado_pagina import EstadoColetaError
 from coleta.procurar_candidato import SemCorrespondenciaError
-from coleta.previa_candidato import inspecionar_previa
+from coleta.previa_candidato import inspecionar_previa, fechar_previa
 from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 
 
@@ -51,6 +51,36 @@ def aguardar_usuario(mensagem: str) -> bool:
 
 class PreparacaoBuscaError(RuntimeError):
     """Diagnóstico da etapa de busca, sem expor dados do navegador."""
+
+
+def conferir_curriculo_candidato(leitura, candidato):
+    """Abre uma vez, confere a identidade e fecha apenas a aba criada aqui."""
+    abrir_detalhes_candidato(leitura, candidato)
+    conferencia = aguardar_detalhes_candidato(leitura, candidato)
+    aguardar_previa_candidato(conferencia)
+    ids_anteriores = capturar_ids_curriculos()
+    acionar_abertura_curriculo(conferencia)
+    try:
+        nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, candidato)
+    except RuntimeError as erro:
+        diagnostico = getattr(erro, 'diagnostico_interrupcao', None)
+        if isinstance(diagnostico, dict) and isinstance(leitura.get('html'), str):
+            from parsers.paginacao_busca import extrair_paginacao_busca
+            paginacao = extrair_paginacao_busca(leitura['html'])
+            pagina = paginacao['pagina_atual']
+            if pagina is None and not paginacao['paginas']:
+                pagina = 1
+            if type(pagina) is int and pagina > 0:
+                diagnostico['pagina'] = pagina
+        raise
+    try:
+        fechar_aba_extraida(nova_aba, ids_anteriores, curriculo)
+        fechar_previa(leitura, candidato)
+    except (Exception, KeyboardInterrupt) as falha:
+        erro = EstadoColetaError('O fechamento após a conferência não foi confirmado; evidência preservada e lote interrompido.')
+        erro.curriculo_extraido = curriculo
+        raise erro from falha
+    return curriculo
 
 
 def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
@@ -91,8 +121,30 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     if (isinstance(estado, dict) and type(estado.get("quantidade")) is int
             and estado["quantidade"] == 0 and leitura.get("resultados") == []):
         raise SemResultadosError("Nenhum candidato encontrado nesta consulta concluída.")
-    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato,
-                                                egresso=egresso, conferir_previa=inspecionar_previa)
+    opcoes = {'egresso': egresso, 'conferir_previa': inspecionar_previa}
+    if egresso is not None:
+        opcoes['conferir_curriculo'] = conferir_curriculo_candidato
+    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, **opcoes)
+
+    if '_curriculo_verificado' in leitura:
+        curriculo = deepcopy(leitura['_curriculo_verificado'])
+        decisao = leitura['selecao_automatica']
+        evidencia = validar_populacao(curriculo)
+        if (evidencia.get('fonte_curso') == 'resumo_curriculo'
+                or evidencia.get('situacao_lattes') == 'Em andamento'):
+            curriculo['evidencia_populacao'] = evidencia
+        try:
+            confirmacao = validar_formacao_automatica(curriculo, decisao['criterios'])
+        except Exception as erro:
+            erro.verificacao_selecao = deepcopy(curriculo['verificacao_selecao'])
+            raise
+        curriculo['selecao_automatica'] = {
+            'motivo': decisao['motivo'], 'criterios': decisao['criterios'],
+            'formacao_confirmada_no_curriculo': True, **confirmacao}
+        print('Único currículo compatível confirmado automaticamente. Extração e evidências preservadas.')
+        if confirmacao['divergencia_ano_fila']:
+            print('Ano de egresso, fim do período e obtenção mantidos separadamente, sem reclassificar a fila.')
+        return curriculo
 
     if escolhido is None:
         return None
@@ -116,9 +168,10 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
     try:
         evidencia_populacao = validar_populacao(curriculo)
-        if evidencia_populacao.get("fonte_curso") == "resumo_curriculo":
+        if (evidencia_populacao.get("fonte_curso") == "resumo_curriculo"
+                or evidencia_populacao.get('situacao_lattes') == 'Em andamento'):
             curriculo = {**curriculo, "evidencia_populacao": evidencia_populacao}
-            print("Curso confirmado pelo resumo e mestrado concluído na FURB pela formação. Fontes registradas separadamente.")
+            print('Mestrado na FURB identificado; situação da formação e fontes preservadas separadamente.')
     except ForaDaPopulacaoError as erro:
         # A exclusão é provisória: conserva a mesma fotografia para diagnosticar
         # e reprocessar falhas do extrator, fora dos currículos aprováveis.

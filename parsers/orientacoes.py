@@ -75,12 +75,21 @@ def _extrair_curso(texto: str) -> str | None:
     match = re.search(
         r"\((?:Mestrado(?: Profissional)?|Doutorado|Graduação|Graduando|"
         r"Aperfeiçoamento/Especialização|Especialização)"
-        r"\s+em\s+([^)]+)\)",
+        r"\s+em\s+",
         texto,
         flags=re.IGNORECASE
     )
 
-    return match.group(1).strip() if match else None
+    if match:
+        profundidade = 1
+        for posicao in range(match.end(), len(texto)):
+            if texto[posicao] == "(":
+                profundidade += 1
+            elif texto[posicao] == ")":
+                profundidade -= 1
+                if profundidade == 0:
+                    return texto[match.end():posicao].strip() or None
+    return None
 
 
 def _trecho_academico(texto: str) -> str:
@@ -93,7 +102,7 @@ def _trecho_academico(texto: str) -> str:
     return texto[marcadores[-1].end():] if marcadores else ""
 
 
-def _extrair_instituicao(texto: str) -> str | None:
+def _extrair_instituicao(texto: str, tipo_orientacao: str | None = None) -> str | None:
     """
     Extrai a instituição onde ocorreu a orientação.
     """
@@ -101,6 +110,12 @@ def _extrair_instituicao(texto: str) -> str | None:
     # O título pode conter ")-". A instituição só é procurada na parte
     # estruturada que começa após ano, folhas opcionais e tipo da orientação.
     trecho = _trecho_academico(texto)
+    if not trecho and tipo_orientacao:
+        # Há registros que omitem tipo e curso na linha, mas o cabeçalho
+        # da seção declara o tipo. Só lê o separador imediatamente após Início.
+        inicio = re.search(r"\bInício:\s*(?:19|20)\d{2}\s*-\s*(.+)$", texto, re.I)
+        if inicio:
+            trecho = tipo_orientacao + " - " + inicio.group(1)
     if not trecho:
         return None
     separador = re.search(r"\)\s*-\s*", trecho)
@@ -183,7 +198,7 @@ def extrair_orientacoes(html: str) -> list[dict]:
         )
 
         ano = _extrair_ano(texto, situacao)
-        instituicao = _extrair_instituicao(texto)
+        instituicao = _extrair_instituicao(texto, tipo_orientacao)
 
         # Formato observado: Pessoa. 2020. Universidade Exemplo, Financiador.
         # O financiador também pode estar vazio: Universidade Exemplo, .

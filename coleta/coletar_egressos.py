@@ -12,6 +12,7 @@ from tratamento.identificadores import (
 )
 
 from tratamento.persistencia import (salvar_coleta)
+from coleta.populacao import metadados_mestrado
 
 
 def mascarar_id_lattes(id_lattes: str) -> str:
@@ -90,6 +91,16 @@ def mostrar_resumo(curriculos: list[dict]) -> None:
         print(f"ID Lattes: {mascarar_id_lattes(curriculo['id_lattes'])}")
         print(f"Situação: {situacao}")
         print(f"Formações encontradas: {len(curriculo['formacao'])}")
+        from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+        try:
+            evidencia = validar_populacao(curriculo)
+        except ForaDaPopulacaoError:
+            pass
+        else:
+            formacao = curriculo['formacao'][evidencia['formacao_numero'] - 1]
+            print(f"Situação do mestrado na FURB declarada no Lattes: {formacao['situacao']}")
+            if evidencia.get('conclusao_mestrado_nao_atualizada'):
+                print('Sinalização: conclusão do mestrado não atualizada no Lattes.')
         print(f"Vínculos profissionais encontrados: {len(curriculo['atuacao_profissional'])}")
         print(f"Atividades profissionais encontradas: {len(curriculo['atividades_profissionais'])}")
         print(f"Produções acadêmicas encontradas: {len(curriculo['producoes_academicas'])}")
@@ -115,6 +126,7 @@ def salvar_curriculos(curriculos: list[dict]) -> None:
                 )
 
             resultado_analitico = {
+                **metadados_mestrado(curriculo),
                 "formacao": curriculo["formacao"],
                 "atuacao_profissional": curriculo["atuacao_profissional"],
                 "atividades_profissionais": curriculo["atividades_profissionais"],

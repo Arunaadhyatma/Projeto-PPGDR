@@ -10,12 +10,13 @@ from coleta.busca_lattes import (
 from coleta.cdp_lattes import executar_script_busca
 from coleta.estado_pagina import EstadoColetaError
 from coleta.selecao_resultado import INSTITUICOES_FURB
-from parsers.mencoes_mestrado import extrair_mencoes_mestrado
+from parsers.mencoes_mestrado import extrair_mencoes_mestrado, menciona_mestrado_em_andamento
 
 
 def resumo_compativel(texto):
-    """Exige declaração explícita da formação e instituição no pré-resumo."""
-    return bool(extrair_mencoes_mestrado(texto, INSTITUICOES_FURB))
+    """Reconhece pistas de mestrado, inclusive em andamento; não aprova a conclusão."""
+    return (bool(extrair_mencoes_mestrado(texto, INSTITUICOES_FURB))
+            or menciona_mestrado_em_andamento(texto, INSTITUICOES_FURB))
 
 
 def fechar_previa(leitura, candidato, *, timeout=15):

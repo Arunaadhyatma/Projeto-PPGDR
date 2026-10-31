@@ -8,6 +8,7 @@ from websocket import WebSocketTimeoutException
 
 from coleta.cdp_lattes import ler_html_aba
 from coleta.abas_lote import localizar_nova_aba_curriculo
+from coleta.estado_pagina import EstadoColetaError
 from coleta.navegador_lattes import (
     extrair_id_lattes_html,
     processar_html_curriculo,
@@ -80,13 +81,23 @@ def extrair_curriculo_confirmado(
         if ("infpessoa" in bloco.get("class", []) and bolsa is not None
                 and texto_bolsa == bolsa.get_text(" ", strip=True)
                 and re.fullmatch(
-                    r"Bolsista de Produtividade em Pesquisa do CNPq\s*-\s*Nível\s+[A-Za-z0-9]+",
-                    texto_bolsa)):
+                    r"Bolsista de [^.\n<>]+ do CNPq\s*[-–—]\s*Nível\s+[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?",
+                    texto_bolsa, flags=re.IGNORECASE)):
             nomes = nomes[:1]
 
     if len(nomes) > 1:
         raise RuntimeError("Há mais de um nome no currículo; confira a página.")
-    if not secoes or not nomes:
+    # Um currículo legítimo pode conter somente a identificação. Não exige
+    # formação/atuação para concluir a leitura: ausência de formação será
+    # tratada pelo critério da pesquisa, preservando o HTML do homônimo.
+    identificacao_completa = (
+        soup.select_one('a[name="Identificacao"]') is not None
+        and soup.select_one('.infpessoa h2.nome') is not None
+        and soup.select_one('.infpessoa .informacoes-autor') is not None
+        and (url.hostname == 'buscatextual.cnpq.br' and url.path == '/buscatextual/visualizacv.do'
+             or url.hostname == 'lattes.cnpq.br' and re.fullmatch(r'/[0-9]{16}/?', url.path))
+    )
+    if not nomes or (not secoes and not identificacao_completa):
         raise CurriculoNaoCarregadoError(
             "O currículo carregado ainda não foi reconhecido. "
             "Confira a página e resolva o CAPTCHA manualmente, "
@@ -123,6 +134,7 @@ def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, 
     limite = inicio + timeout
     aviso_abertura = False
     aba_anunciada = False
+    ultimo_documento = None
     while time.monotonic() < limite:
         aba = localizar_nova_aba_curriculo(ids_anteriores)
         if aba is None:
@@ -144,6 +156,7 @@ def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, 
             print("Leitura temporariamente indisponível; conferindo novamente a mesma etapa, sem reabrir o currículo.")
             time.sleep(0.3)
             continue
+        ultimo_documento = documento
         if documento["estado"] != "complete":
             time.sleep(0.3)
             continue
@@ -155,6 +168,18 @@ def aguardar_curriculo_confirmado(ids_anteriores: set[str], candidato: dict, *, 
         except CurriculoNaoCarregadoError:
             time.sleep(0.3)
             continue
+        except RuntimeError as falha:
+            erro = EstadoColetaError(str(falha))
+            erro.diagnostico_interrupcao = {
+                'candidato': candidato.copy(), 'html': documento['html'], 'estado_documento': documento['estado']}
+            raise erro from falha
         print("Currículo carregado, nome conferido e extração concluída.")
+        if not curriculo.get('formacao'):
+            print('Sem registros de formação neste currículo. A evidência será preservada para conferir os demais resultados.')
         return aba, curriculo
-    raise RuntimeError("O currículo não ficou pronto no prazo. Confira o Brave e eventual CAPTCHA. A aba não foi fechada.")
+    erro = EstadoColetaError("O currículo não ficou pronto no prazo. Confira o Brave e eventual CAPTCHA. A aba não foi fechada.")
+    if ultimo_documento is not None:
+        erro.diagnostico_interrupcao = {
+            'candidato': candidato.copy(), 'html': ultimo_documento['html'],
+            'estado_documento': ultimo_documento['estado']}
+    raise erro

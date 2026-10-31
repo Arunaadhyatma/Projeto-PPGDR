@@ -34,6 +34,16 @@ OBRIGATORIOS_PREENCHIDOS = {
     "premios_titulos": {"premio_titulo"},
 }
 
+def _pos_doutorado_sem_situacao(registro):
+    """Ano isolado no pós-doutorado não informa término nem andamento."""
+    periodo = registro.get('periodo_original')
+    return (registro.get('tipo_formacao') == 'Pós-doutorado'
+            and registro.get('situacao') is None
+            and isinstance(periodo, str) and re.fullmatch(r'[0-9]{4}', periodo) is not None
+            and type(registro.get('ano_inicio')) is int
+            and registro['ano_inicio'] == int(periodo)
+            and registro.get('ano_fim') is None and registro.get('ano_obtencao') is None)
+
 
 def conferir_campos(curriculo, referencia):
     erros = []
@@ -59,6 +69,8 @@ def conferir_campos(curriculo, referencia):
                 valor = registro[campo]
                 if campo in OBRIGATORIOS_PREENCHIDOS[secao] and (
                         valor is None or isinstance(valor, str) and not valor.strip()):
+                    if secao == 'formacao' and campo == 'situacao' and _pos_doutorado_sem_situacao(registro):
+                        continue
                     erros.append(f"{prefixo}: {campo} obrigatório sem conteúdo reconhecido.")
                     continue
                 if valor is None:
@@ -108,15 +120,31 @@ def conferir_anomalias_fonte(curriculo, referencia):
     for numero, formacao in enumerate(curriculo["formacao"], 1):
         if not isinstance(formacao, dict):
             continue
+        if _pos_doutorado_sem_situacao(formacao):
+            avisos.append(f'{referencia}: formacao, registro {numero}: pós-doutorado com '
+                          f'ano isolado ({formacao["periodo_original"]}), sem situação explícita. '
+                          'Situação preservada como nula, sem inferir conclusão ou andamento.')
         ano = formacao.get("ano_obtencao")
         if type(ano) is int and not 1800 <= ano <= 2199:
             avisos.append(f"{referencia}: formacao, registro {numero}: Ano de Obtenção "
                           f"declarado na fonte: {ano}, fora do intervalo 1800–2199. "
                           "Valor preservado sem correção; não determina o ano de egresso nem o período.")
     evidencia = curriculo.get("evidencia_populacao")
+    from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+    try:
+        evidencia_atual = validar_populacao(curriculo)
+    except ForaDaPopulacaoError:
+        evidencia_atual = {}
+    if evidencia_atual.get('situacao_lattes') == 'Em andamento':
+        data = curriculo.get('ultima_atualizacao_lattes') or 'não informada na fonte'
+        numero = evidencia_atual['formacao_numero']
+        avisos.append(f'{referencia}: formacao, registro {numero}: mestrado declarado em andamento '
+                      f'no Lattes; última atualização: {data}. Situação preservada, '
+                      'sem inferir conclusão pelo ano de egresso ou pelo ano de obtenção.')
     if isinstance(evidencia, dict) and evidencia.get("fonte_curso") == "resumo_curriculo":
+        situacao = 'em andamento' if evidencia.get('situacao_lattes') == 'Em andamento' else 'concluído'
         avisos.append(f"{referencia}: curso confirmado no resumo para a formação "
-                      f"{evidencia.get('formacao_numero')}; a seção acadêmica declara mestrado concluído "
+                      f"{evidencia.get('formacao_numero')}; a seção acadêmica declara mestrado {situacao} "
                       "na FURB sem nome de curso. Campos originais preservados, com origem da confirmação registrada.")
     premios = curriculo.get("premios_titulos", [])
     if isinstance(premios, list):
@@ -308,11 +336,12 @@ def conferir_conteudo(conteudo):
         from coleta.populacao import validar_populacao, ForaDaPopulacaoError
         try:
             evidencia = validar_populacao(dados)
-            if (evidencia.get("fonte_curso") == "resumo_curriculo"
+            if ((evidencia.get("fonte_curso") == "resumo_curriculo"
+                    or evidencia.get('situacao_lattes') == 'Em andamento')
                     and dados.get("evidencia_populacao") != evidencia):
-                erros.append(f"{referencia}: origem da confirmação pelo resumo ausente ou divergente; reprocesse o pacote.")
+                erros.append(f"{referencia}: origem da confirmação pelo resumo ou situação declarada ausente ou divergente; reprocesse o pacote.")
         except ForaDaPopulacaoError:
-            erros.append(f"{referencia}: não confirmado mestrado concluído em Desenvolvimento Regional na FURB.")
+            erros.append(f"{referencia}: não confirmado mestrado concluído ou em andamento em Desenvolvimento Regional na FURB.")
         erros.extend(validar_curriculo({**dados, "html_validacao": item.get("html")}, referencia))
         identidade = dados.get("id_lattes")
         if isinstance(identidade, str):
@@ -357,4 +386,16 @@ def conferir_conteudo(conteudo):
             ):
                 erros.append("Origem de currículo não corresponde ao contexto da fila.")
     erros.extend(conferir_evidencias_revisao(conteudo))
+    from coleta.verificacao_candidatos import conferir_verificacao
+    for item in itens:
+        dados = item.get('dados') if isinstance(item, dict) else None
+        if isinstance(dados, dict) and 'verificacao_selecao' in dados:
+            origem_selecao = next((x for x in contexto.get('selecionados', [])
+                if isinstance(x, dict) and x.get('referencia') == item.get('referencia')), None) if isinstance(contexto, dict) else None
+            consulta = origem_selecao.get('nome_busca') if origem_selecao else None
+            erros.extend(conferir_verificacao(dados['verificacao_selecao'], id_selecionado=dados.get('id_lattes'), consulta=consulta))
+    if isinstance(contexto, dict) and isinstance(contexto.get('selecionados'), list):
+        for selecionado in contexto['selecionados']:
+            if isinstance(selecionado, dict) and 'verificacao_selecao' in selecionado:
+                erros.extend(conferir_verificacao(selecionado['verificacao_selecao'], consulta=selecionado.get('nome_busca')))
     return erros

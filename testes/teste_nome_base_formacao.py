@@ -92,22 +92,31 @@ class TestNomeBaseFormacao(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'falha fictícia'):
             self.procurar(l,Mock(side_effect=RuntimeError('falha fictícia')))
 
-    def test_fluxo_confere_nome_real_do_resultado_e_exige_confirmacao_da_variante(self):
+    def test_fluxo_confere_todos_os_curriculos_e_variante_sem_confirmacao_manual(self):
         l = pagina([('Pessoa Exemplo Silva',OUTRO),('Pessoa Outra Exemplo Silva',MESTRADO)])
         nomes = ('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados',
                  'inspecionar_previa','abrir_detalhes_candidato','aguardar_detalhes_candidato',
                  'aguardar_previa_candidato','confirmar_resumo_candidato','capturar_ids_curriculos',
-                 'acionar_abertura_curriculo','aguardar_curriculo_confirmado','fechar_aba_extraida')
+                 'acionar_abertura_curriculo','aguardar_curriculo_confirmado','fechar_aba_extraida','fechar_previa')
         mocks = {nome:Mock() for nome in nomes}
         mocks['aguardar_resultados'].return_value = l
         mocks['inspecionar_previa'].return_value = False
-        mocks['confirmar_resumo_candidato'].return_value = True
+        mocks['confirmar_resumo_candidato'].side_effect = AssertionError('Sem confirmação manual na coleta da fila')
         mocks['capturar_ids_curriculos'].return_value = {'ANTIGA'}
-        mocks['aguardar_curriculo_confirmado'].return_value = ({'id':'NOVA'},
-            {'id_lattes':'1234567890123456','formacao':[formacao_elegivel()],'html_validacao':'Fictício'})
+        def extrair(_, candidato):
+            elegivel = candidato['nome'] == 'Pessoa Outra Exemplo Silva'
+            formacao = formacao_elegivel()
+            if not elegivel:
+                formacao['curso'] = 'Outro Curso'
+            return ({'id':'NOVA'}, {'id_lattes':'1234567890123456' if elegivel else '1234567890123457',
+                    'formacao':[formacao], 'html_validacao':'Fictício'})
+        mocks['aguardar_curriculo_confirmado'].side_effect = extrair
         with patch.multiple(fluxo,**mocks), patch('builtins.print'):
             c = fluxo.executar_busca_assistida('Pessoa Exemplo Silva',egresso={
                 'nome_busca':'Pessoa Exemplo Silva','nivel_formacao':'Mestrado','ano_defesa_informado':2003})
-        mocks['confirmar_resumo_candidato'].assert_called_once()
-        mocks['aguardar_curriculo_confirmado'].assert_called_once_with({'ANTIGA'},l['resultados'][1])
-        self.assertNotIn('selecao_automatica',c)
+        mocks['confirmar_resumo_candidato'].assert_not_called()
+        self.assertEqual(mocks['aguardar_curriculo_confirmado'].call_count,2)
+        self.assertEqual({x.args[1]['nome'] for x in mocks['aguardar_curriculo_confirmado'].call_args_list},
+                         {x['nome'] for x in l['resultados']})
+        self.assertEqual(c['id_lattes'],'1234567890123456')
+        self.assertTrue(c['selecao_automatica']['formacao_confirmada_no_curriculo'])

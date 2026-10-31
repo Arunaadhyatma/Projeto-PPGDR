@@ -52,10 +52,11 @@ class TestCriterioCursoRepetido(unittest.TestCase):
         with self.assertRaises(DivergenciaFormacaoError):
             validar_formacao_automatica({"formacao": [self.f]}, self.criterios)
 
-    def test_repeticao_nao_compensa_mestrado_em_andamento(self):
+    def test_repeticao_aceita_andamento_sem_converter_em_conclusao(self):
         self.f.update(curso="Mestrado em Desenvolvimento Regional", situacao="Em andamento")
-        with self.assertRaises(ForaDaPopulacaoError):
-            validar_populacao({"formacao": [self.f]})
+        evidencia=validar_populacao({"formacao": [self.f]})
+        self.assertEqual(evidencia['situacao_lattes'],'Em andamento')
+        self.assertFalse(evidencia['conclusao_confirmada_no_lattes'])
 
     def test_curso_sem_repeticao_e_variantes_de_caixa(self):
         for curso in ["Desenvolvimento Regional", " MESTRADO EM DESENVOLVIMENTO  REGIONAL "]:

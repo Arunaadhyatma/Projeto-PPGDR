@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 from coleta.busca_lattes import localizar_resultados_busca, ResultadosIndisponiveisError
 from parsers.paginacao_busca import extrair_paginacao_busca
-from coleta.estado_pagina import observar_pagina, EstadoColetaError
+from coleta.estado_pagina import observar_pagina, EstadoColetaError, StaleFileHandleError
 
 
 class SemResultadosError(RuntimeError):
@@ -34,7 +34,9 @@ def conferir_resultados_carregados(leitura, nome):
     if resumo is None or lista is None:
         return None
     if "stale file handle" in lista.get_text(" ", strip=True).casefold():
-        raise EstadoColetaError("O Lattes retornou Stale file handle. A busca não será repetida automaticamente.")
+        erro = StaleFileHandleError('O Lattes retornou Stale file handle na página de resultados.')
+        erro.diagnostico_interrupcao = {'consulta': nome, 'html': leitura['html'], 'origem': 'pagina_resultados'}
+        raise erro
     texto = " ".join(resumo.get_text(" ", strip=True).split())
     if re.match(r"Nenhum resultado foi encontrado para:", texto, re.I):
         if lista.select("li") or leitura["resultados"]:

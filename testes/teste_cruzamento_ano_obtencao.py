@@ -43,10 +43,14 @@ class TestCruzamentoAnoObtencao(unittest.TestCase):
         with self.assertRaisesRegex(DivergenciaFormacaoError, 'nível, ao curso e à FURB'):
             self.conferir()
 
-    def test_formacao_em_andamento_nao_e_aceita(self):
+    def test_formacao_em_andamento_e_sinalizada_sem_redefinir_ano(self):
         self.formacao['situacao'] = 'Em andamento'
-        with self.assertRaises(DivergenciaFormacaoError):
-            self.conferir()
+        antes=deepcopy(self.formacao)
+        resultado=self.conferir()
+        self.assertEqual(resultado['situacao_lattes'],'Em andamento')
+        self.assertIsNone(resultado['ano_utilizado'])
+        self.assertFalse(resultado['conclusao_confirmada_no_lattes'])
+        self.assertEqual(self.formacao,antes)
 
     def test_fim_ausente_ou_invalido_nao_usa_obtencao_como_substituto(self):
         for fim in (None, '2003', True, 0, -1, 9999):
