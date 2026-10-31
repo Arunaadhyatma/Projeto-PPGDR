@@ -84,12 +84,14 @@ class TestVarreduraComPrevia(unittest.TestCase):
         self.assertNotIn('selecao_automatica', leitura)
         self.assertEqual(escolhido, self.paginas[2]['resultados'][0])
 
-    def test_nome_parcial_nao_abre_previa(self):
+    def test_nome_parcial_tambem_consulta_previa_em_todas_as_paginas(self):
         for p in self.paginas.values():
             p['resultados'][1]['nome'] += ' Silva'
-        conferir = Mock(side_effect=[False, True])
-        self.procurar(conferir)
-        self.assertEqual(conferir.call_count, 2)
+        conferir = Mock(side_effect=[False, False, False, True])
+        leitura, escolhido = self.procurar(conferir)
+        self.assertEqual(conferir.call_count, 4)
+        self.assertEqual(escolhido, self.paginas[2]['resultados'][1])
+        self.assertNotIn('selecao_automatica', leitura)
 
     def test_falha_de_leitura_nao_e_interpretada_como_ausencia_de_mestrado(self):
         conferir = Mock(side_effect=RuntimeError('Pré-resumo indisponível'))

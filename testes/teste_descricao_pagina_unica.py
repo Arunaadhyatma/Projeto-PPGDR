@@ -64,11 +64,13 @@ class TestDescricaoPaginaUnica(unittest.TestCase):
         self.assertIsNone(self.selecionar(manual=manual)[1])
         manual.assert_called_once()
 
-    def test_nome_parcial_nao_substitui_nome_exato(self):
+    def test_formacao_compativel_com_nome_parcial_tem_prioridade_sobre_nome_exato(self):
         self.primeiro['nome'] += ' Silva'
         manual = Mock(side_effect=lambda leitura, nome: leitura['resultados'][0])
-        self.assertEqual(self.selecionar(manual=manual)[1], self.segundo)
-        manual.assert_called_once()
+        leitura, candidato = self.selecionar(manual=manual, egresso=self.egresso)
+        self.assertEqual(candidato, self.primeiro)
+        self.assertNotIn('selecao_automatica', leitura)
+        manual.assert_not_called()  # Abre direto o resumo para confirmação posterior.
 
 
 if __name__ == '__main__':

@@ -225,11 +225,14 @@ FURB ou menção no resumo não substituem esse requisito. Um doutor pode ser
 incluído se também tiver o mestrado exigido. As demais dimensões de seu currículo
 continuam sendo coletadas normalmente.
 
-Na busca por pessoa da fila, um nome exato único na busca completa é aberto
-para verificação automática. Nesse caso não é pedida confirmação do resumo.
+Na busca por pessoa da fila, o nome é uma referência, sem exigir igualdade dos
+nomes retornados. A formação tem prioridade: descrições e pré-resumos são
+conferidos em todas as páginas. Candidatos compatíveis aparecem em ordem de
+proximidade do nome. Mais de um candidato compatível exige escolha; um nome
+diferente da fila exige confirmação do resumo. Uma correspondência única de
+formação com nome igual ao da fila pode seguir automaticamente no lote.
 A descrição da lista pode mostrar apenas o doutorado; isso não exclui a pessoa
-nem comprova seu mestrado. Homônimos, nomes divergentes ou busca incompleta
-mantêm a escolha manual. O critério de inclusão é aplicado também à escolha manual,
+nem comprova seu mestrado. O critério de inclusão é aplicado também à escolha manual,
 à leitura de abas abertas e antes da aprovação/salvamento dos pacotes.
 
 O ano de egresso na organização da tabela/fila, o fim do período no Lattes e o
@@ -338,28 +341,31 @@ Controles próximo/anterior também são interpretados pelo destino renderizado,
 inclusive quando o destino seguinte não aparece como número na janela atual.
 O CAPTCHA continua manual; não se refaz a pesquisa se a navegação ficar incerta.
 
-A correspondência explícita exige nome completo normalizado e descrição de
-mestrado em Desenvolvimento Regional na FURB. O ano da descrição não é usado
+A correspondência de formação exige descrição ou pré-resumo explícito do
+mestrado em Desenvolvimento Regional na FURB, sem filtrar por nome exato.
+O ano da descrição não é usado
 como turma: a formação e o término do período são conferidos no currículo completo.
 Só após conferir todas as páginas uma correspondência pode ser considerada única.
 O programa retorna à página do candidato e confere o snapshot antes de abrir o
-resumo. Nos lotes, uma correspondência única segue pelo fluxo automático existente;
-na busca individual permanece a confirmação do resumo.
+resumo. Nos lotes, uma correspondência única de formação e nome igual ao da fila
+pode seguir automaticamente; nomes diferentes exigem confirmação do resumo.
+Na busca individual permanece a confirmação do resumo.
 
 Mais de uma correspondência exige escolha manual, com indicação da página de
-origem. Se nenhuma descrição comprovar o mestrado, os nomes exatos permanecem
-para conferência manual: doutorado na descrição pode ocultar um mestrado anterior.
-Se não houver sequer nome exato após a última página, a pessoa é pulada no lote,
-sem concluir inexistência de currículo nem mudar a fila para não localizado.
+origem e ordenação pela proximidade do nome da fila. Se nenhuma descrição ou
+pré-resumo comprovar o mestrado, todos os candidatos permanecem disponíveis para
+conferência manual: a ausência da formação no resumo não comprova sua ausência
+no currículo. Nenhuma diferença de nome, isoladamente, permite pular uma pessoa
+ou concluir inexistência de currículo.
 Mudança de consulta, total, página incompleta ou controles indisponíveis interrompe
 a varredura, preservando as extrações anteriores. A seleção não dispensa a
 validação do currículo nem a revisão obrigatória antes de persistir.
 
-A análise automática das descrições também se aplica quando todos os resultados cabem em uma página. Uma única correspondência de nome completo, mestrado em Desenvolvimento Regional e FURB é selecionada para conferência no currículo; duas correspondências mantêm a escolha manual. O ano da descrição não substitui o término do período no currículo.
+A análise das descrições também se aplica quando todos os resultados cabem em uma página. Um único candidato com a formação procurada tem seu resumo aberto; se o nome divergir da fila, a identidade será confirmada pelo operador. Duas correspondências mantêm a escolha manual. O ano da descrição não determina a coorte da fila.
 
 O `ano_obtencao` preserva o inteiro declarado no HTML, inclusive valores anômalos como `2803`. O pacote registra essas ocorrências em `avisos_locais`, também exibidos na auditoria e na revisão; não são corrigidas por suposição. O ano de egresso da fila (`origem_fila.ano_defesa_informado`), o período (`periodo_original`, `ano_inicio`, `ano_fim`) e a obtenção são informações distintas. Diferenças entre elas não reclassificam automaticamente o egresso. Reprocesse o pacote após corrigir um parser para renovar os dados, os avisos e o hash, sempre com parecer pendente.
 
-Quando a descrição de um candidato com nome completo correspondente não explicita o mestrado procurado, a coleta lê o pré-resumo do painel, vinculado ao mesmo candidato. Procura menção explícita a mestre/mestra ou mestrado em Desenvolvimento Regional na FURB. Fecha o painel antes de continuar a varredura das páginas. Uma correspondência única permite avançar; múltiplas correspondências mantêm a escolha manual. Ausência dessa menção não comprova ausência de mestrado. O currículo completo continua sujeito à conferência da formação e o pacote permanece pendente de revisão. CAPTCHA continua manual.
+Quando a descrição de um candidato não explicita o mestrado procurado, a coleta lê o pré-resumo do painel, vinculado ao mesmo candidato. Procura menção explícita a mestre/mestra ou mestrado em Desenvolvimento Regional na FURB. Fecha o painel antes de continuar a varredura das páginas. Isso se aplica a todos os nomes retornados, sem corte por semelhança. Uma correspondência única permite avançar; múltiplas correspondências mantêm a escolha manual. Ausência dessa menção não comprova ausência de mestrado. O currículo completo continua sujeito à conferência da formação e o pacote permanece pendente de revisão. CAPTCHA continua manual.
 
 
 ## Prêmios e títulos com descrição ambígua

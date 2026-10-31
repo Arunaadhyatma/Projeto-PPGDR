@@ -34,3 +34,16 @@ descrição integral e gerar aviso, sem inferir valores. Não preencher lacunas 
 suposição nem confundir instituição concedente com cursos de uma homenagem.
 A confirmação de salvamento continua com o usuário, salvo autorização explícita
 anterior para concluir o salvamento daquele pacote.
+
+## Nome como referência da busca — instrução de 30/10/2026
+
+- O nome da fila é uma base de busca, não uma identidade exata certificada.
+- Não descarte resultados por diferenças de grafia ou componentes do nome.
+  Confira descrições e, quando necessário, os pré-resumos de todos os candidatos
+  retornados, em todas as páginas da consulta.
+- Priorize o mestrado em Desenvolvimento Regional na FURB. Ordene candidatos
+  compatíveis pela proximidade do nome; essa ordem não comprova identidade.
+- Múltiplos candidatos compatíveis exigem escolha. Nome diferente da fila exige
+  confirmação do resumo, sem associação automática por pontuação de semelhança.
+- Confira o nome do currículo completo contra o candidato realmente selecionado,
+  preservando o nome original da fila e a revisão antes do salvamento.

@@ -11,7 +11,8 @@ class TestVarreduraPaginas(unittest.TestCase):
     def pagina(self,n,alvos=()):
         qtd=5 if n==3 else 10
         resultados=[{'nome':'Pessoa Fictícia' if j in alvos else f'Outra Pessoa {n} {j}',
-            'descricao':'Mestrado em Desenvolvimento Regional pela Fundação Universidade Regional de Blumenau, Brasil(2005)',
+            'descricao':('Mestrado em Desenvolvimento Regional pela Fundação Universidade Regional de Blumenau, Brasil(2005)'
+                         if j in alvos else 'Doutorado em Área Fictícia pela Universidade Fictícia, Brasil(2010)'),
             'acao_detalhe':f"javascript:abreDetalhe('K{n}_{j}','Pessoa',1,)"} for j in range(qtd)]
         links=''.join(f'<a data-role="paginacao" onclick="submeterPaginacao({(k-1)*10}, 10)">{k}</a>' for k in (1,2,3))
         html=(f'<input name="parametrosBusca" value="Pessoa Fictícia"><input name="intCPaginaAtual" value="1">'
@@ -29,11 +30,14 @@ class TestVarreduraPaginas(unittest.TestCase):
         self.assertEqual(c,paginas[2]['resultados'][4]);self.assertEqual(leitura['aba'],paginas[2]['aba'])
         self.assertIn('selecao_automatica',leitura)
 
-    def test_sem_nome_exato_so_pula_apos_ultima_pagina(self):
+    def test_sem_nome_exato_preserva_todos_para_conferencia_apos_ultima_pagina(self):
         paginas={n:self.pagina(n) for n in (1,2,3)}
         navegar=Mock(side_effect=lambda _,n:paginas[n])
-        with patch('builtins.print'),self.assertRaises(SemCorrespondenciaError):
-            procurar_candidato(paginas[1],'Pessoa Fictícia',navegar=navegar,selecionar=Mock())
+        manual=Mock(return_value=None)
+        with patch('builtins.print'):
+            _, candidato=procurar_candidato(paginas[1],'Pessoa Fictícia',navegar=navegar,selecionar=manual)
+        self.assertIsNone(candidato)
+        self.assertEqual(len(manual.call_args.args[0]['resultados']),25)
         self.assertEqual([x.args[1] for x in navegar.call_args_list],[2,3])
 
     def test_duas_correspondencias_exigem_escolha(self):
@@ -56,10 +60,10 @@ class TestVarreduraPaginas(unittest.TestCase):
         with patch('builtins.print'),self.assertRaises(EstadoColetaError):
             procurar_candidato(self.pagina(1),'Pessoa Fictícia',navegar=lambda _,n:p,selecionar=Mock())
 
-    def test_nome_parcial_ou_instituicao_diferente_nao_correspondem(self):
+    def test_nome_parcial_nao_exclui_formacao_mas_curso_e_instituicao_devem_corresponder(self):
         c=self.pagina(1,(0,))['resultados'][0]
         self.assertTrue(descricao_compativel(c,'Pessoa Fictícia'))
-        self.assertFalse(descricao_compativel({**c,'nome':'Pessoa Fictícia Silva'},'Pessoa Fictícia'))
+        self.assertTrue(descricao_compativel({**c,'nome':'Pessoa Fictícia Silva'},'Pessoa Fictícia'))
         self.assertFalse(descricao_compativel({**c,'descricao':c['descricao'].replace('Fundação Universidade Regional de Blumenau','Universidade Fictícia')},'Pessoa Fictícia'))
         self.assertFalse(descricao_compativel({**c,'descricao':c['descricao'].replace('Desenvolvimento Regional','Desenvolvimento Regional e Meio Ambiente')},'Pessoa Fictícia'))
 
