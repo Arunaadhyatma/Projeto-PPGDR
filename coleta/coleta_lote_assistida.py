@@ -18,6 +18,8 @@ from coleta.rascunho_lote import localizar_rascunho, atualizar_rascunho, Rascunh
 from coleta.espera_resultados import SemResultadosError
 from coleta.procurar_candidato import SemCorrespondenciaError
 from coleta.verificacao_candidatos import SelecaoPendenteError
+from coleta.organizacao_pacotes import (desatualizado, localizar_componentes,
+                                       organizar_coleta, caminhos_pacotes)
 
 
 def _gerar_pacote(curriculos, pasta, contexto):
@@ -59,7 +61,7 @@ def _coletar_com_repeticao(item, registro):
             print(f"Espera concluída. Refazendo a busca de {item['nome_busca']}.", flush=True)
 
 
-def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | None:
+def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | list[Path] | None:
     if not lote:
         return None
     # Valida toda a seleção antes de iniciar qualquer busca.
@@ -70,6 +72,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         if not isinstance(item.get("nome_busca"), str) or not item["nome_busca"].strip():
             raise ValueError("Há candidato sem nome para busca.")
     rascunho = localizar_rascunho(selecionados, pasta)
+    componentes = localizar_componentes(selecionados, pasta)
     if rascunho is not None:
         print(f"Rascunho pendente encontrado: {rascunho.caminho.name}. Os não recoletados serão preservados.")
     contexto = {
@@ -196,6 +199,11 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         for x in contexto["selecionados"]
     )
     if not curriculos and not tem_evidencias:
+        if componentes:
+            print('Nenhuma nova extração; pacotes separados anteriores preservados.')
+            caminhos=[r.caminho for r in componentes]
+            for caminho in caminhos:print(caminho.resolve())
+            return caminhos[0] if len(caminhos)==1 else caminhos
         if rascunho is not None:
             print("Nenhuma nova extração concluída. Rascunho anterior mantido sem alteração.")
             print(rascunho.caminho.resolve())
@@ -204,7 +212,11 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         return None
     print("Lote completo." if contexto["completo"] else "LOTE PARCIAL — há nomes não concluídos.")
     print("Gerando pacote pendente de revisão. A fila e os CSVs não serão alterados.")
-    if rascunho is None:
+    if componentes or any(desatualizado(c) for c in curriculos):
+        anteriores={r.caminho.resolve():r for r in componentes}
+        if rascunho is not None:anteriores[rascunho.caminho.resolve()]=rascunho
+        caminho=organizar_coleta(curriculos,pasta,contexto,rascunhos=list(anteriores.values()))
+    elif rascunho is None:
         caminho = _gerar_pacote(curriculos, pasta, contexto)
     else:
         try:
@@ -213,7 +225,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             print(str(erro))
             print("O anterior foi preservado. Gerando outro pacote para não perder as novas extrações.")
             caminho = _gerar_pacote(curriculos, pasta, contexto)
-    print(caminho.resolve())
+    for arquivo in caminhos_pacotes(caminho):print(arquivo.resolve())
     return caminho
 
 

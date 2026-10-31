@@ -1,4 +1,7 @@
 import json
+from copy import deepcopy
+import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -14,28 +17,67 @@ from coleta.validacoes_locais import (CAMPOS_LISTAS, validar_curriculo)
 def pasta_por_ano(pasta, curriculos, contexto_lote=None):
     """Organiza o destino padrão pelo ano de egresso, nunca pela obtenção."""
     pasta = Path(pasta)
-    if pasta.resolve() != Path('dados/validacao').resolve():
-        return pasta
+    from coleta.organizacao_pacotes import desatualizado
+    desatualizados = bool(curriculos) and all(desatualizado(x.get('dados')) for x in curriculos)
+    if pasta.name == 'desatualizados':
+        pasta = pasta.parent
     origens = (contexto_lote.get('selecionados') if isinstance(contexto_lote, dict)
                else [x.get('dados', {}).get('origem_fila') for x in curriculos if isinstance(x, dict)])
-    if not isinstance(origens, list) or not origens:
-        return pasta
-    anos = [x.get('ano_defesa_informado') if isinstance(x, dict) else None for x in origens]
-    if any(type(ano) is not int or not 1900 <= ano <= 2099 for ano in anos) or len(set(anos)) != 1:
-        return pasta  # Um lote de vários anos permanece íntegro; não divide o hash.
-    destino = pasta/str(anos[0])
-    if destino.resolve().parent != pasta.resolve():
-        raise ValueError('A pasta do ano está fora da pasta de validação.')
+    anos = [x.get('ano_defesa_informado') if isinstance(x, dict) else None for x in origens] if isinstance(origens,list) else []
+    ano = anos[0] if anos and all(type(a) is int and 1900<=a<=2099 for a in anos) and len(set(anos))==1 else None
+    destino = pasta
+    if ano is not None and (pasta.resolve()==Path('dados/validacao').resolve() or desatualizados and pasta.name!=str(ano)):
+        destino = pasta/str(ano)
+    if desatualizados:
+        destino = destino/'desatualizados'
+    if not destino.resolve().is_relative_to(pasta.resolve()):
+        raise ValueError('A pasta de destino está fora da pasta de validação.')
     return destino
 
 
-def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], pasta: Path = Path("dados/validacao"), *, contexto_lote: dict | None = None) -> Path:
+def _gerar_separados(grupos, erros, pasta, contexto):
+    from coleta.organizacao_pacotes import contexto_grupo
+    from tratamento.gravacao import escrever_atomico, transacao_gravacao, bloquear_coleta
+    pasta=Path(pasta)
+    if pasta.name=='desatualizados':pasta=pasta.parent
+    pasta.mkdir(parents=True,exist_ok=True)
+    identidades=[x.get('dados',{}).get('id_lattes') for itens in grupos.values() for x in itens]
+    ids=[x for x in identidades if isinstance(x,str)]
+    if len(ids)!=len(set(ids)):
+        raise ValueError('ID Lattes repetido entre os grupos; separação interrompida.')
+    plano=[]
+    with bloquear_coleta(pasta,nome='.pacotes_lattes.lock'), tempfile.TemporaryDirectory(prefix='.separacao_',dir=pasta) as tmp:
+        for (separado,_),itens in grupos.items():
+            ctx=contexto_grupo(contexto,itens,separado)
+            refs={x.get('referencia'):f'curriculo_{n:03d}' for n,x in enumerate(itens,1)}
+            novos=deepcopy(itens)
+            for n,item in enumerate(novos,1):item['referencia']=f'curriculo_{n:03d}'
+            locais=[]
+            for erro in erros:
+                mencoes=re.findall(r'curriculo_[0-9]+',erro) if isinstance(erro,str) else []
+                if mencoes and not any(m in refs for m in mencoes):continue
+                locais.append(re.sub(r'curriculo_[0-9]+',lambda m:refs.get(m[0],m[0]),erro) if isinstance(erro,str) else erro)
+            gerado=gerar_pacote_validacao(novos,locais,pasta=Path(tmp),contexto_lote=ctx)
+            destino=pasta_por_ano(pasta,novos,ctx)/gerado.name
+            plano.append((destino,gerado.read_bytes()))
+        with transacao_gravacao():
+            for destino,texto in plano:
+                if destino.exists() or destino.is_symlink():raise ValueError('Já existe um pacote no destino.')
+                escrever_atomico(destino,texto)
+    return [p for p,_ in plano]
+
+
+def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], pasta: Path = Path("dados/validacao"), *, contexto_lote: dict | None = None) -> Path | list[Path]:
     """
     Gera um pacote pendente para revisão manual.
     Cada item de curriculos deverá conter os dados extraídos e o HTML usado naquela mesma extração.
     Não cadastra identificadores nem grava CSVs analíticos.
     """
 
+    from coleta.organizacao_pacotes import grupos_itens
+    grupos=grupos_itens(curriculos)
+    if len(grupos)>1:
+        return _gerar_separados(grupos,erros_locais,pasta,contexto_lote)
     lote_id = uuid4().hex
 
     conteudo = {
@@ -86,7 +128,7 @@ def gerar_pacote_validacao(curriculos: list[dict], erros_locais: list[str], past
 
     return caminho
 
-def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/validacao"), *, contexto_lote: dict | None = None) -> Path:
+def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/validacao"), *, contexto_lote: dict | None = None) -> Path | list[Path]:
     """
     Valida o lote e organiza dados, evidências e contagens.
 

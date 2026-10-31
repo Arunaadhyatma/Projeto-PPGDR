@@ -95,3 +95,14 @@ anterior para concluir o salvamento daquele pacote.
   acadêmica da fonte em Concluída. Data ausente na fonte permanece ausente.
 - Recupere os dados dos HTMLs preservados e gere pacote pendente de revisão.
   Continuam obrigatórias a conferência de unicidade e a confirmação do salvamento.
+
+## Pasta de currículos desatualizados — instrução de 31/10/2026
+
+- Os pacotes com conclusão do mestrado não atualizada ficam em
+  `dados/validacao/<ano_de_egresso>/desatualizados`, separados dos demais.
+- A sinalização metodológica define a separação; data antiga sozinha não basta.
+- Divida lotes mistos em pacotes independentes, com suas próprias referências,
+  contexto, hash e revisão. Preserve HTMLs, situação e última atualização.
+- Na recoleta parcial, preserve os registros anteriores de ambos os grupos.
+- Não sobrescreva pacotes que já receberam revisão. Versões substituídas de
+  rascunhos ficam em histórico, fora da seleção automática de rascunhos ativos.

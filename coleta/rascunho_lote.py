@@ -90,6 +90,8 @@ def localizar_rascunho(selecionados, pasta):
         return None
     caminhos = [x for x in pasta.rglob("lote_*.json")
                 if re.fullmatch(r"lote_[0-9a-f]{32}\.json", x.name)
+                and 'historico' not in x.relative_to(pasta).parts
+                and not any(parte.startswith(('.rascunho_', '.separacao_', '.organizacao_')) for parte in x.relative_to(pasta).parts)
                 and x.resolve().is_relative_to(pasta.resolve())]
     if not caminhos:
         return None
@@ -126,8 +128,75 @@ def _registros_anteriores(conteudo, chave):
     return registros
 
 
+def _mesclar_rascunho(anterior, curriculos, contexto):
+    novo_contexto = deepcopy(contexto)
+    chave = _chave(novo_contexto["selecionados"])
+    if chave != _chave(anterior["contexto_lote"]["selecionados"]):
+        raise RascunhoError("A nova seleção não corresponde ao rascunho.")
+    antigos = _registros_anteriores(anterior, chave)
+    evidencias_anteriores = {
+        x["id_fila"]: deepcopy(x) for x in anterior["contexto_lote"]["selecionados"]
+        if "evidencia_revisao" in x
+    }
+    verificacoes_anteriores = {x['id_fila']: deepcopy(x['verificacao_selecao'])
+        for x in anterior['contexto_lote']['selecionados'] if 'verificacao_selecao' in x}
+    novos = {}
+    for curriculo in curriculos:
+        origem = curriculo.get("origem_fila")
+        if not isinstance(origem, dict) or not _chave([origem]).issubset(chave) or origem["id_fila"] in novos:
+            raise RascunhoError("Há origem inválida ou repetida na recoleta.")
+        novos[origem["id_fila"]] = curriculo
+    agora = datetime.now(timezone.utc).isoformat()
+    mesclados, datas, preservados = [], [], 0
+    for selecionado in novo_contexto["selecionados"]:
+        identificador = selecionado["id_fila"]
+        if identificador in novos:
+            registro = deepcopy(novos[identificador])
+            selecionado.pop("evidencia_revisao", None)
+            incluido_em = agora
+            selecionado["preservado_da_coleta_anterior"] = False
+        elif identificador in antigos:
+            if "evidencia_revisao" in selecionado:
+                raise RascunhoError("Nova evidência recusada conflita com currículo anterior; preserve os dois pacotes para revisão.")
+            item = antigos[identificador]
+            registro = {**deepcopy(item["dados"]), "html_validacao": item["html"]}
+            incluido_em = item.get("incluido_no_pacote_em", anterior["criado_em"])
+            selecionado["estado_ultima_tentativa"] = selecionado.get("estado")
+            selecionado["preservado_da_coleta_anterior"] = True
+            preservados += 1
+        else:
+            if identificador in verificacoes_anteriores and 'verificacao_selecao' not in selecionado:
+                selecionado['verificacao_selecao'] = verificacoes_anteriores[identificador]
+            if identificador in evidencias_anteriores and "evidencia_revisao" not in selecionado:
+                anterior_selecionado = evidencias_anteriores[identificador]
+                selecionado["estado_ultima_tentativa"] = selecionado.get("estado")
+                selecionado["estado"] = "formacao_nao_confirmada"
+                selecionado["evidencia_revisao"] = anterior_selecionado["evidencia_revisao"]
+            continue
+        mesclados.append(registro)
+        datas.append(incluido_em)
+        selecionado["estado"] = "extraido"
+        selecionado["referencia"] = f"curriculo_{len(mesclados):03d}"
+    identidades = [x.get("id_lattes") for x in mesclados]
+    if len(set(identidades)) != len(identidades):
+        raise RascunhoError("A mesclagem associaria o mesmo currículo a pessoas diferentes.")
+    novo_contexto.update(total_planejado=len(novo_contexto["selecionados"]),
+                        total_extraido=len(mesclados),
+                        completo=len(mesclados) == len(novo_contexto["selecionados"]),
+                        extraidos_nesta_execucao=len(novos), preservados_da_coleta_anterior=preservados)
+    return mesclados, novo_contexto, datas, preservados
+
+
 def atualizar_rascunho(rascunho, curriculos, contexto):
     """Preserva os não recoletados; só substitui após serializar o pacote completo."""
+    from coleta.organizacao_pacotes import desatualizado, organizar_coleta
+    anterior = _ler(rascunho.caminho, rascunho.original)
+    if (any(desatualizado(c) for c in curriculos)
+            or any(desatualizado(x.get('dados')) for x in anterior['conteudo']['curriculos'])
+            or anterior['conteudo'].get('contexto_lote', {}).get('grupo_armazenamento')):
+        pasta = rascunho.caminho.parent
+        if pasta.name == 'desatualizados': pasta = pasta.parent
+        return organizar_coleta(curriculos, pasta, contexto, rascunhos=[rascunho])
     caminho = rascunho.caminho
     with bloquear_pacotes(caminho.parent):
         if caminho.is_symlink() or caminho.read_bytes() != rascunho.original:
@@ -136,61 +205,8 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
         if not _sem_revisao(caminho, pacote):
             raise RascunhoError("O rascunho recebeu uma revisão durante a coleta. Atualização bloqueada.")
         anterior = pacote["conteudo"]
-        novo_contexto = deepcopy(contexto)
-        chave = _chave(novo_contexto["selecionados"])
-        if chave != _chave(anterior["contexto_lote"]["selecionados"]):
-            raise RascunhoError("A nova seleção não corresponde ao rascunho.")
-        antigos = _registros_anteriores(anterior, chave)
-        evidencias_anteriores = {
-            x["id_fila"]: deepcopy(x) for x in anterior["contexto_lote"]["selecionados"]
-            if "evidencia_revisao" in x
-        }
-        verificacoes_anteriores = {x['id_fila']: deepcopy(x['verificacao_selecao'])
-            for x in anterior['contexto_lote']['selecionados'] if 'verificacao_selecao' in x}
-        novos = {}
-        for curriculo in curriculos:
-            origem = curriculo.get("origem_fila")
-            if not isinstance(origem, dict) or not _chave([origem]).issubset(chave) or origem["id_fila"] in novos:
-                raise RascunhoError("Há origem inválida ou repetida na recoleta.")
-            novos[origem["id_fila"]] = curriculo
+        mesclados, novo_contexto, datas, preservados = _mesclar_rascunho(anterior, curriculos, contexto)
         agora = datetime.now(timezone.utc).isoformat()
-        mesclados, datas, preservados = [], [], 0
-        for selecionado in novo_contexto["selecionados"]:
-            identificador = selecionado["id_fila"]
-            if identificador in novos:
-                registro = deepcopy(novos[identificador])
-                selecionado.pop("evidencia_revisao", None)
-                incluido_em = agora
-                selecionado["preservado_da_coleta_anterior"] = False
-            elif identificador in antigos:
-                if "evidencia_revisao" in selecionado:
-                    raise RascunhoError("Nova evidência recusada conflita com currículo anterior; preserve os dois pacotes para revisão.")
-                item = antigos[identificador]
-                registro = {**deepcopy(item["dados"]), "html_validacao": item["html"]}
-                incluido_em = item.get("incluido_no_pacote_em", anterior["criado_em"])
-                selecionado["estado_ultima_tentativa"] = selecionado.get("estado")
-                selecionado["preservado_da_coleta_anterior"] = True
-                preservados += 1
-            else:
-                if identificador in verificacoes_anteriores and 'verificacao_selecao' not in selecionado:
-                    selecionado['verificacao_selecao'] = verificacoes_anteriores[identificador]
-                if identificador in evidencias_anteriores and "evidencia_revisao" not in selecionado:
-                    anterior_selecionado = evidencias_anteriores[identificador]
-                    selecionado["estado_ultima_tentativa"] = selecionado.get("estado")
-                    selecionado["estado"] = "formacao_nao_confirmada"
-                    selecionado["evidencia_revisao"] = anterior_selecionado["evidencia_revisao"]
-                continue
-            mesclados.append(registro)
-            datas.append(incluido_em)
-            selecionado["estado"] = "extraido"
-            selecionado["referencia"] = f"curriculo_{len(mesclados):03d}"
-        identidades = [x.get("id_lattes") for x in mesclados]
-        if len(set(identidades)) != len(identidades):
-            raise RascunhoError("A mesclagem associaria o mesmo currículo a pessoas diferentes.")
-        novo_contexto.update(total_planejado=len(novo_contexto["selecionados"]),
-                            total_extraido=len(mesclados),
-                            completo=len(mesclados) == len(novo_contexto["selecionados"]),
-                            extraidos_nesta_execucao=len(novos), preservados_da_coleta_anterior=preservados)
         # Revalida todos, inclusive os preservados. Staging não é pacote ativo.
         with tempfile.TemporaryDirectory(prefix=".rascunho_", dir=caminho.parent) as temporaria:
             if mesclados:
@@ -213,5 +229,5 @@ def atualizar_rascunho(rascunho, curriculos, contexto):
         if caminho.is_symlink() or caminho.read_bytes() != rascunho.original or not _sem_revisao(caminho, pacote):
             raise RascunhoError("O rascunho mudou antes da substituição. Atualização bloqueada.")
         escrever_atomico(caminho, texto.encode("utf-8"))
-    print(f"Rascunho atualizado: {len(novos)} recoletados; {preservados} preservados. Nova revisão obrigatória.")
+    print(f"Rascunho atualizado: {len(curriculos)} recoletados; {preservados} preservados. Nova revisão obrigatória.")
     return caminho

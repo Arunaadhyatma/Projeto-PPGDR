@@ -12,6 +12,7 @@ from coleta.populacao import validar_populacao, ForaDaPopulacaoError
 from coleta.conferencia import conferir_evidencias_revisao
 from coleta.selecao_resultado import validar_formacao_automatica
 from coleta.validacao import calcular_hash
+from coleta.organizacao_pacotes import caminhos_pacotes
 from coleta.verificacao_candidatos import reprocessar_verificacao
 
 
@@ -83,7 +84,7 @@ def _conferir_selecao(resultado, dados):
         resultado["selecao_automatica"] = {**decisao, **confirmacao}
 
 
-def reprocessar_pacote(caminho: Path, *, pasta: Path | None = None) -> Path:
+def reprocessar_pacote(caminho: Path, *, pasta: Path | None = None) -> Path | list[Path]:
     """Reextrai também excluídos; só promove os confirmados, sem navegador."""
     caminho = Path(caminho)
     pacote = json.loads(caminho.read_text(encoding="utf-8"))
@@ -191,7 +192,7 @@ def main() -> None:
         print(f"Reprocessamento interrompido ({type(erro).__name__}). Nenhum novo pacote foi gerado.")
         raise SystemExit(1) from None
     print("Novo pacote gerado, pendente de revisão:")
-    print(novo.resolve())
+    for caminho in caminhos_pacotes(novo):print(caminho.resolve())
     print("Original preservado. Nenhum cadastro, fila ou CSV foi alterado.")
 
 

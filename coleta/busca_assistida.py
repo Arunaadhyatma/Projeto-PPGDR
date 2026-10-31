@@ -23,6 +23,7 @@ from coleta.selecao_resultado import (
 )
 from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.organizacao_pacotes import caminhos_pacotes
 from coleta.espera_resultados import aguardar_resultados, SemResultadosError
 from coleta.estado_pagina import EstadoColetaError
 from coleta.procurar_candidato import SemCorrespondenciaError
@@ -262,7 +263,7 @@ def main(argv=None) -> int:
             caminho = preparar_pacote_validacao([curriculo])
             print("Estado: PENDENTE DE REVISÃO")
             print("Pacote de validação:")
-            print(caminho.resolve())
+            for arquivo in caminhos_pacotes(caminho):print(arquivo.resolve())
             print("Anexe o arquivo ao ChatGPT para revisão.")
             print("O pacote pode conter erros locais que exigem correção.")
             print("Nenhum cadastro ou CSV analítico foi gravado.")

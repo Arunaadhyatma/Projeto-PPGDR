@@ -4,6 +4,7 @@ from coleta.navegador_lattes import (
 )
 
 from coleta.pacote_validacao import preparar_pacote_validacao
+from coleta.organizacao_pacotes import caminhos_pacotes
 
 from tratamento.identificadores import (
     buscar_por_id_lattes,
@@ -167,7 +168,7 @@ def main():
     print("Estado: PENDENTE DE REVISÃO")
     print()
     print("Pacote de validação:")
-    print(caminho.resolve())
+    for arquivo in caminhos_pacotes(caminho):print(arquivo.resolve())
     print()
     print("Anexe esse arquivo ao ChatGPT e solicite a conferência")
     print("conforme o campo instrucao_revisao do pacote.")

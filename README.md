@@ -264,6 +264,19 @@ data de conclusão nem altera a coorte da fila. A última atualização ausente 
 fonte permanece vazia. Registros antigos de outros egressos continuam preservados;
 as novas colunas ficam vazias até a atualização desses registros.
 
+Os pacotes desses currículos são armazenados em
+`dados/validacao/<ano_de_egresso>/desatualizados`. Os demais continuam na pasta
+do ano. Uma data antiga, isoladamente, não determina essa classificação: a
+separação usa a sinalização de conclusão do mestrado não atualizada no Lattes.
+Lotes mistos geram pacotes separados; o terminal informa todos os caminhos.
+Cada pacote tem referências, contagens, contexto, hash e revisão independentes.
+O ano continua sendo o de egresso da fila, sem inferência pela obtenção.
+
+Na recoleta parcial, registros anteriores de ambos os grupos são preservados.
+Rascunhos ainda sem revisão são reutilizados. Se a composição ou a classificação
+mudar, as versões substituídas ficam em `historico`, sem participar da localização
+dos rascunhos ativos. Pacotes que já receberam revisão não são sobrescritos.
+
 O pacote identifica a formação usada na inclusão, a situação e a data da fonte.
 HTMLs anteriormente excluídos por andamento podem ser reprocessados, mantendo o
 original e gerando novo pacote pendente de revisão. Não é necessário repetir a
