@@ -1,5 +1,6 @@
 import unicodedata
 import time
+import re
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
@@ -69,6 +70,19 @@ def extrair_curriculo_confirmado(
     )
 
     nomes = soup.select("h2.nome")
+
+    # O Lattes também usa h2.nome para a bolsa, logo após o nome da pessoa.
+    # Reconhece somente esse marcador explícito no mesmo bloco de identidade.
+    if len(nomes) == 2 and nomes[0].parent is nomes[1].parent:
+        bloco = nomes[0].parent
+        bolsa = nomes[1].find("span", class_="texto", recursive=False)
+        texto_bolsa = nomes[1].get_text(" ", strip=True)
+        if ("infpessoa" in bloco.get("class", []) and bolsa is not None
+                and texto_bolsa == bolsa.get_text(" ", strip=True)
+                and re.fullmatch(
+                    r"Bolsista de Produtividade em Pesquisa do CNPq\s*-\s*Nível\s+[A-Za-z0-9]+",
+                    texto_bolsa)):
+            nomes = nomes[:1]
 
     if len(nomes) > 1:
         raise RuntimeError("Há mais de um nome no currículo; confira a página.")

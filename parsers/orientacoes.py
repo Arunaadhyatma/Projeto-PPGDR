@@ -185,14 +185,15 @@ def extrair_orientacoes(html: str) -> list[dict]:
         ano = _extrair_ano(texto, situacao)
         instituicao = _extrair_instituicao(texto)
 
-        # Formato observado: Pessoa. 2020. Universidade Exemplo, . Professor.
+        # Formato observado: Pessoa. 2020. Universidade Exemplo, Financiador.
+        # O financiador também pode estar vazio: Universidade Exemplo, .
         # O cabeçalho identifica a supervisão; não se infere o papel do nome.
         if (
             situacao == "Concluída"
             and tipo_orientacao.casefold() == "supervisão de pós-doutorado"
         ):
             supervisao = re.search(
-                r"(?:^|\.\s+)((?:19|20)\d{2})\.\s+([^,.]+),\s*\.",
+                r"(?:^|\.\s+)((?:19|20)\d{2})\.\s+([^,.]+),\s*[^.]*\.",
                 texto,
             )
             if supervisao:

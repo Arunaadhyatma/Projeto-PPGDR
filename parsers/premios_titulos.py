@@ -5,6 +5,9 @@ from bs4 import BeautifulSoup
 
 def _instituicao_explicita(texto: str) -> bool:
     """Identifica entidades declaradas, sem usar cursos ou prêmios anteriores."""
+    # Grafias observadas no campo concedente; preserva a caixa da fonte.
+    if texto.casefold() in {"apdesign", "fapergs", "univille", "cumulus association"}:
+        return True
     if re.match(r"^(?:Cursos?|TCCs?|Engenharias?|Pedagogia|Administração|Ciências|Turma|"
                 r"Primeir[oa]|Paraninfa|Professor[ae]?|Homenagead[oa])\b", texto, re.I):
         return False
