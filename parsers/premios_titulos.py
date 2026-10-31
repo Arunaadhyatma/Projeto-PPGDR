@@ -9,17 +9,21 @@ def _instituicao_explicita(texto: str) -> bool:
     if texto in UF_BRASIL:
         return False  # Localização ao fim do título não é entidade concedente.
     # Grafias observadas no campo concedente; preserva a caixa da fonte.
-    if texto.casefold() in {"apdesign", "fapergs", "univille", "cumulus association",
+    if texto.casefold() in {"apdesign", "fapergs", "univille", "fameblu", "cumulus association",
                             "vitru educação", "junior achievement santa catarina",
-                            "ibes - instituto blumenauense de ensino superior"}:
+                            "ibes - instituto blumenauense de ensino superior",
+                            "european communities trade mark association", "british council"}:
         return True
+    prefixo_conjunto = 'british council e '
+    if texto.casefold().startswith(prefixo_conjunto):
+        return _instituicao_explicita(texto[len(prefixo_conjunto):])
     if re.match(r"^(?:Cursos?|TCCs?|Engenharias?|Pedagogia|Administração|Ciências|Turma|"
                 r"Primeir[oa]|Paraninfa|Professor[ae]?|Homenagead[oa])\b", texto, re.I):
         return False
     return bool(re.match(
-        r"^(?:(?:Pontifícia|Pontificia)\s+Universidade|Universidade|Universidad|Facultad|Faculdade|Fundação|Federação|Instituto|Instituição|"
+        r"^(?:(?:Pontifícia|Pontificia)\s+Universidade|University|Universidade|Universidad|Facultad|Faculdade|Fundação|Federação|Instituto|Instituição|"
         r"Centro|Escola|Associação|Sociedade|Prefeitura|Ministério|Secretaria|"
-        r"Governo|Conselho|Academia|Serviço|Sindicato|Câmara|Assembleia|Senado|Ordem|Polícia)\b",
+        r"Governo|Conselho|Academia|Serviço|Sindicato|C[âãa]mara|Assembleia|Senado|Ordem|Polícia)\b",
         texto, re.I,
     ) or re.match(r"^(?:[A-Z][A-Z0-9]{1,}|UnC|CNPq)(?=\b|[-/])", texto))
 

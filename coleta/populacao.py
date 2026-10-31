@@ -12,12 +12,14 @@ def normalizar(texto):
 
 
 INSTITUICOES = {"fundacao universidade regional de blumenau", "universidade regional de blumenau", "furb",
-                "fundacao universidade regional de blumenau - furb", "universidade regional de blumenau - furb"}
+                "fundacao universidade regional de blumenau - furb", "universidade regional de blumenau - furb",
+                "furb - universidade regional de blumenau", "furb - fundacao universidade regional de blumenau"}
 
 
 def instituicao_e_furb(texto):
     """Tolera pontuação final da frase sem modificar a instituição observada."""
-    return normalizar(texto).rstrip(". ") in INSTITUICOES
+    instituicao = re.sub(r'\s*[-–—]\s*', ' - ', normalizar(texto).rstrip('. '))
+    return instituicao in INSTITUICOES
 
 
 class ForaDaPopulacaoError(RuntimeError):
@@ -40,7 +42,7 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
     # Complemento de avaliação observado no nome do curso. Só a comparação
     # desconsidera esse sufixo; o registro extraído mantém a grafia integral.
     return re.fullmatch(
-        r"desenvolvimento regional(?:\s*-\s*capes\s+[1-7]|\s*\(capes\s+[1-7]\))?", curso
+        r"desenvolvimento regional(?:\s*-\s*(?:conceito\s+)?capes\s+[1-7]|\s*\((?:conceito\s+)?capes\s+[1-7]\))?", curso
     ) is not None
 
 

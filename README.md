@@ -246,6 +246,16 @@ extração, validação e fechamento somente da nova aba, sem salvar dados.
 
 ## População da pesquisa e seleção automática
 
+Para retomar um lote parcial já reprocessado, execute
+`python -m coleta.retomar_lote "caminho/do/pacote.json"`. O comando preserva as
+extrações concluídas e pesquisa os nomes ainda pendentes. Durante uma busca
+interrompida de homônimos, a evidência anterior é reextraída e comparada com a
+consulta atual. Somente resultados que continuam iguais são reaproveitados; se
+o total mudar, as inspeções são refeitas. A associação continua dependendo da
+conferência de todos os resultados, sem confirmar unicidade em uma busca parcial.
+O CAPTCHA e o salvamento após revisão continuam manuais. Não retome um pacote
+com divergências de extração: reprocesse o HTML preservado primeiro.
+
 São incluídos currículos com **mestrado em Desenvolvimento Regional na FURB**,
 declarado na formação acadêmica como **Concluída** ou **Em andamento**.
 A situação original é preservada: o programa não transforma andamento em conclusão.

@@ -45,7 +45,10 @@ def _coletar_com_repeticao(item, registro):
             aba_busca = preparar_nova_consulta()
             print('Busca simples pronta. Iniciando a próxima pesquisa automaticamente.')
             print('Para interromper o lote, pressione Ctrl+C.')
-            return executar_busca_assistida(item['nome_busca'], egresso=item, aba_busca=aba_busca)
+            opcoes={}
+            if isinstance(registro.get('verificacao_selecao'),dict):
+                opcoes['verificacao_anterior']=registro['verificacao_selecao']
+            return executar_busca_assistida(item['nome_busca'], egresso=item, aba_busca=aba_busca, **opcoes)
         except StaleFileHandleError as erro:
             historico = registro.setdefault('falhas_temporarias_servidor', [])
             evento = {'ocorrido_em': datetime.now(timezone.utc).isoformat(), 'erro': 'Stale file handle'}
@@ -53,6 +56,7 @@ def _coletar_com_repeticao(item, registro):
                 valor = getattr(erro, campo, None)
                 if isinstance(valor, dict):
                     evento[campo] = deepcopy(valor)
+                    registro[campo] = deepcopy(valor)
             historico.append(evento)
             registro['estado'] = 'aguardando_servidor'
             print(f"Stale file handle para {item['nome_busca']}. Ocorrência {len(historico)}.")
@@ -61,7 +65,7 @@ def _coletar_com_repeticao(item, registro):
             print(f"Espera concluída. Refazendo a busca de {item['nome_busca']}.", flush=True)
 
 
-def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | list[Path] | None:
+def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_anterior=None) -> Path | list[Path] | None:
     if not lote:
         return None
     # Valida toda a seleção antes de iniciar qualquer busca.
@@ -71,7 +75,21 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
     for item in selecionados:
         if not isinstance(item.get("nome_busca"), str) or not item["nome_busca"].strip():
             raise ValueError("Há candidato sem nome para busca.")
-    rascunho = localizar_rascunho(selecionados, pasta)
+    anterior=None;prontos={}
+    if pacote_anterior is not None:
+        from coleta.validacao import calcular_hash
+        from coleta.conferencia import conferir_conteudo
+        from coleta.rascunho_lote import Rascunho,_sem_revisao,_chave
+        arquivo=Path(pacote_anterior);raw=arquivo.read_bytes();anterior=json.loads(raw)
+        if (anterior.get('hash_conteudo')!=calcular_hash(anterior.get('conteudo'))
+                or conferir_conteudo(anterior['conteudo'])
+                or _chave(anterior['conteudo']['contexto_lote']['selecionados'])!=_chave(selecionados)):
+            raise ValueError('O pacote anterior exige reprocessamento ou não corresponde à seleção.')
+        rascunho=Rascunho(arquivo,raw) if _sem_revisao(arquivo,anterior) else None
+        prontos={x['dados']['origem_fila']['id_fila']:{**deepcopy(x['dados']),'html_validacao':x['html']}
+                 for x in anterior['conteudo']['curriculos']}
+    else:
+        rascunho = localizar_rascunho(selecionados, pasta)
     componentes = localizar_componentes(selecionados, pasta)
     if rascunho is not None:
         print(f"Rascunho pendente encontrado: {rascunho.caminho.name}. Os não recoletados serão preservados.")
@@ -85,13 +103,21 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         ],
         "motivo_interrupcao": None,
     }
+    if anterior is not None:
+        contexto=deepcopy(anterior['conteudo']['contexto_lote'])
+        contexto['motivo_interrupcao']=None
+        contexto.pop('detalhe_interrupcao',None)
     curriculos = []
     ids_extraidos = set()
     for numero, item in enumerate(selecionados):
         registro = contexto["selecionados"][numero]
         print(f"\nCandidato {numero + 1}/{len(lote)}: {item['nome_busca']}")
         try:
-            curriculo = _coletar_com_repeticao(item, registro)
+            if item['id_fila'] in prontos:
+                curriculo=prontos[item['id_fila']]
+                print('Extração anterior preservada; esta pessoa não será pesquisada novamente.')
+            else:
+                curriculo = _coletar_com_repeticao(item, registro)
             if curriculo is None:
                 registro["estado"] = "nao_concluido"
                 print("Nenhum currículo foi extraído para esta pessoa.")
@@ -119,6 +145,8 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
             ids_extraidos.add(curriculo["id_lattes"])
             registro["estado"] = "extraido"
             registro["referencia"] = f"curriculo_{len(curriculos):03d}"
+            for campo in ('verificacao_selecao','diagnostico_interrupcao','motivo'):
+                registro.pop(campo,None)
             if fechamento_pendente:
                 registro["aviso"] = "fechamento_da_aba_nao_confirmado"
                 contexto["motivo_interrupcao"] = "fechamento_da_aba_nao_confirmado"
@@ -212,15 +240,16 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao")) -> Path | 
         return None
     print("Lote completo." if contexto["completo"] else "LOTE PARCIAL — há nomes não concluídos.")
     print("Gerando pacote pendente de revisão. A fila e os CSVs não serão alterados.")
+    para_mescla=[c for c in curriculos if c['id_lattes'] not in {d['id_lattes'] for d in prontos.values()}] if rascunho is not None else curriculos
     if componentes or any(desatualizado(c) for c in curriculos):
         anteriores={r.caminho.resolve():r for r in componentes}
         if rascunho is not None:anteriores[rascunho.caminho.resolve()]=rascunho
-        caminho=organizar_coleta(curriculos,pasta,contexto,rascunhos=list(anteriores.values()))
+        caminho=organizar_coleta(para_mescla,pasta,contexto,rascunhos=list(anteriores.values()))
     elif rascunho is None:
         caminho = _gerar_pacote(curriculos, pasta, contexto)
     else:
         try:
-            caminho = atualizar_rascunho(rascunho, curriculos, contexto)
+            caminho = atualizar_rascunho(rascunho, para_mescla, contexto)
         except RascunhoError as erro:
             print(str(erro))
             print("O anterior foi preservado. Gerando outro pacote para não perder as novas extrações.")

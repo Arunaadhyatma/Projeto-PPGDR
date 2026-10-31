@@ -85,7 +85,7 @@ def conferir_curriculo_candidato(leitura, candidato):
 
 
 def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
-                            aba_busca: dict | None = None) -> dict | None:
+                            aba_busca: dict | None = None, verificacao_anterior=None) -> dict | None:
     """Mantem as referencias da busca ate a extracao em memoria."""
 
     if not isinstance(nome, str) or not nome.strip():
@@ -125,6 +125,8 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     opcoes = {'egresso': egresso, 'conferir_previa': inspecionar_previa}
     if egresso is not None:
         opcoes['conferir_curriculo'] = conferir_curriculo_candidato
+    if verificacao_anterior is not None:
+        opcoes['verificacao_anterior'] = verificacao_anterior
     leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, **opcoes)
 
     if '_curriculo_verificado' in leitura:

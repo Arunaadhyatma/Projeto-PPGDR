@@ -58,7 +58,16 @@ def _ir(leitura, destino, navegar):
 
 
 def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conferir_previa=None,
-                       conferir_curriculo=None):
+                       conferir_curriculo=None, verificacao_anterior=None):
+    anteriores=[]
+    if verificacao_anterior is not None:
+        from coleta.verificacao_candidatos import reprocessar_verificacao, conferir_verificacao
+        verificacao_anterior=reprocessar_verificacao(verificacao_anterior)
+        if conferir_verificacao(verificacao_anterior,consulta=nome):
+            raise EstadoColetaError('A evidência anterior não corresponde à consulta; retomada interrompida.')
+        if (egresso is None or verificacao_anterior.get('nivel_formacao','Mestrado')!=egresso['nivel_formacao']):
+            raise EstadoColetaError('O nível da evidência anterior difere da fila.')
+        anteriores=verificacao_anterior['candidatos']
     leitura = {k:v for k,v in leitura.items() if k != "selecao_automatica"}
     leitura = _ir(leitura, 1, navegar)
     positivos, candidatos = [], []
@@ -76,6 +85,9 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
             raise EstadoColetaError("Não foi possível confirmar a página e a consulta durante a varredura.")
         if total is None:
             total = total_atual
+            if anteriores and verificacao_anterior['total_resultados'] != total:
+                anteriores=[]
+                print('O total da consulta mudou; as inspeções serão refeitas com os resultados atuais.')
             quantidade = next((x["quantidade"] for x in p["paginas"]), estado["quantidade"])
         if total_atual != total:
             raise EstadoColetaError("O total de resultados mudou durante a busca. Confira antes de repetir.")
@@ -85,7 +97,10 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
             item = (pagina, deepcopy(candidato))
             candidatos.append(item)
             compativel = descricao_compativel(candidato, nome)
-            if not compativel and conferir_previa is not None:
+            anterior=next((x for x in anteriores if x['pagina']==pagina and x['candidato']==candidato),None)
+            if anterior is not None:
+                compativel=anterior['elegivel']
+            if anterior is None and not compativel and conferir_previa is not None:
                 print(f"Mestrado não explícito na descrição. Conferindo o pré-resumo de {candidato['nome']}...")
                 compativel = conferir_previa(leitura, deepcopy(candidato))
                 if type(compativel) is not bool:
@@ -116,8 +131,17 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
                      'nivel_formacao': egresso['nivel_formacao'],
                      'busca_completa': False, 'estado': 'incompleto', 'candidatos': []}
         cache = {}
+        reutilizados=0
         try:
             for alvo, candidato in candidatos:
+                anterior=next((x for x in anteriores if x['pagina']==alvo and x['candidato']==candidato),None)
+                if anterior is not None:
+                    # Preserva o snapshot anterior somente para o mesmo resultado atual.
+                    relatorio['candidatos'].append(deepcopy(anterior))
+                    cache[anterior['dados']['id_lattes']]={**deepcopy(anterior['dados']),'html_validacao':anterior['html']}
+                    reutilizados+=1
+                    print(f"Inspeção anterior preservada: {candidato['nome']}.")
+                    continue
                 leitura = _ir(leitura, alvo, navegar)
                 if (conferir_resultados_carregados(leitura, nome) is None
                         or candidato not in leitura['resultados']
@@ -136,6 +160,7 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
                 relatorio['candidatos'].append(registrar_candidato(candidato, alvo, extraido, nivel=egresso['nivel_formacao']))
             erro.verificacao_selecao = deepcopy(relatorio)
             raise
+        if reutilizados:print(f'{reutilizados} inspeções anteriores reaproveitadas; todas as páginas atuais foram conferidas.')
         if len(positivos_confirmados) != 1:
             raise SelecaoPendenteError(relatorio)
         registro = positivos_confirmados[0]

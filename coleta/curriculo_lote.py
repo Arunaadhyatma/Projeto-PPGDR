@@ -81,7 +81,7 @@ def extrair_curriculo_confirmado(
         if ("infpessoa" in bloco.get("class", []) and bolsa is not None
                 and texto_bolsa == bolsa.get_text(" ", strip=True)
                 and re.fullmatch(
-                    r"Bolsista de [^.\n<>]+ do CNPq\s*[-–—]\s*Nível\s+[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?",
+                    r"Bolsista de [^.\n<>]+ do CNPq(?:\s*[-–—]\s*Nível\s+[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?)?",
                     texto_bolsa, flags=re.IGNORECASE)):
             nomes = nomes[:1]
 

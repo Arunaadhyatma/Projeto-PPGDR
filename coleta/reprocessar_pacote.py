@@ -17,14 +17,14 @@ from coleta.verificacao_candidatos import reprocessar_verificacao
 
 
 def _completar_diagnostico(selecionado, verificacao):
-    """Conclui somente a última inspeção cujo HTML e página estão comprovados."""
+    """Recupera a inspeção interrompida sem declarar completa uma busca parcial."""
     from coleta.curriculo_lote import extrair_curriculo_confirmado
     from coleta.verificacao_candidatos import registrar_candidato, concluir_relatorio
     diagnostico = selecionado.get('diagnostico_interrupcao')
     itens = verificacao.get('candidatos', [])
     total = verificacao.get('total_resultados')
     if (verificacao.get('busca_completa') is not False or verificacao.get('estado') != 'incompleto'
-            or type(total) is not int or len(itens) != total - 1 or not itens
+            or type(total) is not int or not 0 <= len(itens) < total
             or not isinstance(diagnostico, dict) or diagnostico.get('estado_documento') != 'complete'
             or not isinstance(diagnostico.get('candidato'), dict)
             or not isinstance(diagnostico.get('html'), str)):
@@ -51,7 +51,8 @@ def _completar_diagnostico(selecionado, verificacao):
     novo = deepcopy(verificacao)
     novo['candidatos'].append(registrar_candidato(candidato, pagina, curriculo,
         nivel=novo.get('nivel_formacao', 'Mestrado')))
-    concluir_relatorio(novo)
+    if len(novo['candidatos']) == total:
+        concluir_relatorio(novo)
     return novo
 
 
