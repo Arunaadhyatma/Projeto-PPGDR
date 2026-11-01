@@ -167,6 +167,15 @@ def executar_script_busca(aba: dict, script: str, timeout: float = TIMEOUT_ABA, 
             resultado = mensagem["result"]
 
             if "exceptionDetails" in resultado:
+                detalhe = resultado["exceptionDetails"]
+                excecao = detalhe.get("exception") if isinstance(detalhe, dict) else None
+                motivo = ""
+                if isinstance(excecao, dict) and isinstance(excecao.get("description"), str):
+                    motivo = excecao["description"].strip().split("\n")[0]
+                elif isinstance(detalhe, dict) and isinstance(detalhe.get("text"), str):
+                    motivo = detalhe["text"].strip()
+                if motivo:
+                    raise RuntimeError(f"Falha ao executar a ação na página: {motivo[:200]}")
                 raise RuntimeError("Falha ao executar a ação na página.")
 
             retorno = resultado["result"]

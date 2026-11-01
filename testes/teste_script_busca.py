@@ -109,6 +109,22 @@ class TestScriptBusca(unittest.TestCase):
 
         self.conexao.close.assert_called_once_with(timeout=0)
 
+    def test_excecao_na_pagina_informa_o_motivo_sem_o_rastro(self):
+        self.conexao.recv.return_value = json.dumps({
+            "id": 1,
+            "result": {
+                "result": {"type": "object"},
+                "exceptionDetails": {"text": "Uncaught", "exception": {
+                    "description": "Error: A prévia não é inequívoca.\n    at <anonymous>:3:9"}},
+            },
+        })
+
+        with self.assertRaises(RuntimeError) as contexto:
+            cdp_lattes.executar_script_busca(self.aba, "1")
+
+        self.assertIn("A prévia não é inequívoca", str(contexto.exception))
+        self.assertNotIn("anonymous", str(contexto.exception))
+
     def test_rejeita_resultado_sem_valor(self):
         self.conexao.recv.return_value = json.dumps({
             "id": 1,
