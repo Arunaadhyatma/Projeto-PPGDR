@@ -18,10 +18,6 @@ function Invoke-LattesPython {
     }
 }
 
-function coletar-egressos {
-    Invoke-LattesPython -Argumentos @('-m', 'coleta.coletar_egressos')
-}
-
 function coletar-lote {
     # Sem parametros: menu interativo, como sempre. Com -Nivel: nenhuma pergunta e
     # um lote por ano em -Anos (ou um unico lote com todos os anos pendentes).
@@ -38,47 +34,6 @@ function coletar-lote {
     if ($Quantidade) { $argumentos += @('--quantidade', "$Quantidade") }
     if ($Simular) { $argumentos += '--simular' }
     Invoke-LattesPython -Argumentos $argumentos
-}
-
-function analisar-lote {
-    param([switch]$AbrirPasta)
-
-    $raizProjeto = Split-Path -Parent $PSScriptRoot
-    $pastaValidacao = Join-Path $raizProjeto 'dados\validacao'
-    if (-not (Test-Path -LiteralPath $pastaValidacao)) {
-        Write-Host 'Nenhum pacote encontrado.'
-        return
-    }
-    $pacotes = @(Get-ChildItem -LiteralPath $pastaValidacao -File -Recurse |
-        Where-Object { $_.Name -match '^lote_[0-9a-f]{32}\.json$' -and $_.FullName -notmatch '[\\/](?:historico|\.(?:rascunho_|separacao_|organizacao_)[^\\/]*)[\\/]' } |
-        Sort-Object LastWriteTime -Descending)
-    if ($pacotes.Count -eq 0) {
-        Write-Host 'Nenhum pacote original encontrado.'
-        return
-    }
-    Write-Host 'Escolha o pacote para enviar ao ChatGPT (mais recentes primeiro):'
-    for ($indice = 0; $indice -lt $pacotes.Count; $indice++) {
-        $grupo = $pacotes[$indice].DirectoryName.Substring($pastaValidacao.Length).TrimStart([char]92, [char]47)
-        Write-Host ('{0} - {1} | {2} | {3}' -f ($indice + 1), $pacotes[$indice].LastWriteTime, $grupo, $pacotes[$indice].Name)
-    }
-    Write-Host '0 - Cancelar'
-    $resposta = Read-Host 'Numero do pacote'
-    $numero = 0
-    if (-not [int]::TryParse($resposta, [ref]$numero) -or $numero -lt 0 -or $numero -gt $pacotes.Count) {
-        Write-Host 'Opcao invalida.'
-        return
-    }
-    if ($numero -eq 0) { return }
-    $escolhido = $pacotes[$numero - 1]
-    Write-Host ''
-    Write-Host 'Anexe este arquivo ao ChatGPT para conferir dados e HTML:'
-    Write-Host $escolhido.FullName
-    Write-Host ''
-    Write-Host 'Solicite APROVADO ou REVISAR e o hash do conteudo conferido.'
-    Write-Host 'Este comando apenas localiza o pacote; nao executa analise por IA nem registra aprovacao.'
-    if ($AbrirPasta) {
-        Invoke-Item -LiteralPath $escolhido.DirectoryName
-    }
 }
 
 function listar-lotes {
@@ -144,4 +99,4 @@ function reprocessar-lote {
     Invoke-LattesPython -Argumentos @('-m', 'coleta.reprocessar_pacote', $Pacote)
 }
 
-Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper, auditar-lote, triar-lotes, reprocessar-lote
+Export-ModuleMember -Function coletar-lote, listar-lotes, revisar-lote, testar-scraper, auditar-lote, triar-lotes, reprocessar-lote

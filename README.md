@@ -9,7 +9,7 @@ com as respectivas revisões na mesma pasta. A organização usa a classificaç�
 da fila, sem inferir o ano pelo período ou pela obtenção do Lattes. Novos lotes
 com um único ano usam essa estrutura automaticamente. Lotes sem ano de origem
 ou com vários anos permanecem íntegros na pasta principal. Os comandos
-`analisar-lote`, `listar-lotes` e a recuperação de rascunhos procuram também nas
+`listar-lotes` e a recuperação de rascunhos procuram também nas
 subpastas; a revisão e o reprocessamento usam o endereço atual do arquivo.
 
 Execute na pasta do repositório. Na primeira utilização:
@@ -51,8 +51,6 @@ Quando o extrator muda, `reprocessar-lote` refaz um pacote a partir do HTML pres
 | `reprocessar-lote -Pacote <caminho>` | Gerar novo pacote pendente a partir do HTML preservado | quando o extrator muda |
 | `auditar-lote -Pacote <caminho>` | Conferir integridade, campos, contagens e correspondência com o HTML (a triagem já o usa) | ocasional |
 | `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos | ocasional (a `triar-lotes` mostra os pendentes) |
-| `analisar-lote` | Escolher um pacote e mostrar o caminho para revisão manual no ChatGPT | antigo |
-| `coletar-egressos` | Extrair as abas abertas e gerar um pacote pendente | antigo: primeiro comando do scraper, substituído na prática pelo `coletar-lote` |
 
 ### Comandos sem atalho
 
@@ -69,6 +67,7 @@ Executados com `python -m` na pasta do repositório.
   foi interrompido depois de gravar os CSVs e antes de atualizar a fila, confere se o pacote aprovado
   corresponde aos CSVs. Sem `--aplicar`, só confere e não altera nada; com `--aplicar` e confirmação,
   atualiza somente a fila. Não é necessária em operação normal.
+- `python -m coleta.coletar_egressos`: fluxo manual antigo, que extrai as abas de currículos abertas no Brave e gera um pacote pendente. O `coletar-lote` o substituiu; o módulo continua no projeto porque o salvamento (`revisar-lote`) usa suas funções.
 
 ## 1. Abrir os currículos
 
@@ -98,13 +97,7 @@ Deixe uma única página de busca do Lattes aberta no Brave iniciado com depura�
 
 O resultado é um pacote pendente. Se algum nome for pulado ou o lote for interrompido, o pacote é marcado como parcial e registra os nomes extraídos e não concluídos. Sem extrações, nenhum pacote é gerado. Cadastros e CSVs não são gravados por esse comando.
 
-Para escolher o pacote e abrir sua pasta:
-
-```powershell
-analisar-lote -AbrirPasta
-```
-
-O comando lista os pacotes originais por data e solicita um número; não seleciona o mais recente automaticamente. Anexe o arquivo escolhido ao ChatGPT. Esse atalho apenas facilita localizar o arquivo: a análise continua manual e o salvamento mantém a aprovação vinculada ao hash e a confirmação S/N de `revisar-lote`. Não é um comando de análise estatística ou de dashboard.
+Para ver os pacotes pendentes e os que pedem atenção, use `triar-lotes` (seção "Triagem local de pacotes"). O pacote é o arquivo `lote_<identificador>.json` em `dados/validacao/<ano>`; o `listar-lotes` mostra o caminho de todos os originais.
 
 Sem os atalhos, a coleta assistida também pode ser iniciada com `python -m coleta.coleta_lote_assistida`.
 
@@ -186,11 +179,7 @@ levar alguns minutos em pacotes grandes. O relatório usa só `curriculo_NNN`, n
 
 ## 2. Extrair e gerar o pacote
 
-```powershell
-coletar-egressos
-```
-
-Sem os atalhos:
+Fluxo manual antigo, sem atalho (o `coletar-lote` o substituiu). Use apenas se precisar extrair currículos abertos à mão:
 
 ```powershell
 python -m coleta.coletar_egressos
