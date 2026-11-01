@@ -184,6 +184,10 @@ class TestExecutarLoteSemPerguntas(unittest.TestCase):
         self.assertEqual(resultado["motivo_interrupcao"], "erro_RuntimeError")
         self.assertFalse(resultado["completo"])
 
+    def test_falha_tecnica_registra_o_texto_do_erro_no_pacote(self):
+        pacote, _ = self.executar([curriculo(1), RuntimeError("falha fictícia")], interativo=False)
+        self.assertEqual(pacote["conteudo"]["contexto_lote"]["detalhe_interrupcao"], "falha fictícia")
+
     def test_modo_interativo_continua_perguntando_p_ou_e(self):
         resultado = {}
         with tempfile.TemporaryDirectory() as pasta, \

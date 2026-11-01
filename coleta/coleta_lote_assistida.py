@@ -225,7 +225,7 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_ant
                 registro['verificacao_selecao'] = deepcopy(verificacao)
             contexto["motivo_interrupcao"] = f"erro_{type(erro).__name__}"
             print(f"Busca interrompida: {type(erro).__name__}. Confira o Brave.")
-            if isinstance(erro, (DivergenciaFormacaoError, PreparacaoBuscaError, EstadoColetaError)):
+            if isinstance(erro, RuntimeError) and not isinstance(erro, NovaConsultaError):
                 print(str(erro))
                 contexto["detalhe_interrupcao"] = str(erro)
             if isinstance(erro, NovaConsultaError):
