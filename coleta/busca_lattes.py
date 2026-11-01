@@ -510,12 +510,37 @@ def abrir_detalhes_candidato(
         const esperados = __ESPERADOS__;
         const selecionado = __SELECIONADO__;
 
+        // Só localiza a divergência (item, campo e código do caractere);
+        // não devolve o texto da pessoa.
+        const detalharDivergencia = (atuais, lidos) => {
+            if (atuais.length !== lidos.length) {
+                return " [itens: " + atuais.length + " agora, " +
+                    lidos.length + " na leitura]";
+            }
+            for (let i = 0; i < atuais.length; i++) {
+                for (const campo of ["nome", "descricao", "acao_detalhe"]) {
+                    const a = String(atuais[i][campo]);
+                    const b = String(lidos[i][campo]);
+                    if (a === b) continue;
+                    let j = 0;
+                    while (j < a.length && j < b.length && a[j] === b[j]) j++;
+                    const cp = (t, k) => k < t.length
+                        ? "U+" + t.charCodeAt(k).toString(16).toUpperCase().padStart(4, "0")
+                        : "fim";
+                    return " [item " + (i + 1) + ", campo " + campo + ", posição " + j +
+                        ": agora " + cp(a, j) + ", leitura " + cp(b, j) + "]";
+                }
+            }
+            return " [conteúdo igual; ordem dos campos diferente]";
+        };
+
         if (
             JSON.stringify(encontrados.map(item => item.dados)) !==
             JSON.stringify(esperados)
         ) {
             throw new Error(
-                "Os resultados mudaram. Leia e confirme novamente."
+                "Os resultados mudaram. Leia e confirme novamente." +
+                detalharDivergencia(encontrados.map(item => item.dados), esperados)
             );
         }
 

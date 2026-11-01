@@ -133,6 +133,23 @@ class TestResultadosBusca(unittest.TestCase):
             "Pesquisa em educação.",
         )
 
+    def test_espacos_seguem_a_mesma_regra_do_javascript_que_confere_a_pagina(self):
+        # Fictício. O navegador confere a página com \s e trim() do JavaScript:
+        # U+FEFF é espaço para ele; U+0085 e U+001C não são.
+        def ler(descricao):
+            html = (
+                '<div class="resultado"><ol><li>'
+                '<a href="javascript:abreDetalhe(\'ID1\',\'x\')">Pessoa Ficticia</a>'
+                f"<div>{descricao}</div></li></ol></div>"
+            )
+            return extrair_resultados_busca(html)[0]["descricao"]
+
+        self.assertEqual(ler("Mestre\ufeffem DR"), "Mestre em DR")
+        self.assertEqual(ler("\ufeff Mestre em DR \ufeff"), "Mestre em DR")
+        self.assertEqual(ler("Mestre\u00a0em\u3000DR"), "Mestre em DR")
+        self.assertEqual(ler("Mestre\x85em DR"), "Mestre\x85em DR")
+        self.assertEqual(ler("Mestre\x1cem DR"), "Mestre\x1cem DR")
+
 
 if __name__ == "__main__":
     unittest.main()
