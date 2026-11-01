@@ -292,5 +292,164 @@ class TestAcionarBusca(unittest.TestCase):
 
         executar.assert_called_once()
 
+class TestDefinirFiltroFormacao(unittest.TestCase):
+
+    def setUp(self):
+        self.aba = {
+            "type": "page",
+            "url": "https://buscatextual.cnpq.br/buscatextual/busca.do",
+        }
+
+    def aplicado(self, instituicao):
+        estado = {**busca_lattes.FILTRO_FORMACAO, "instituicao": instituicao}
+        return {"filtro": estado, "marcado": True, "estado": dict(estado)}
+
+    def removido(self):
+        return {
+            "filtro": None,
+            "marcado": False,
+            "estado": {"nivel": "0", "pais": "0", "regiao": "0", "uf": "0", "instituicao": ""},
+        }
+
+    def executar(self, respostas, instituicao):
+        with patch.object(busca_lattes, "executar_script_busca", side_effect=respostas) as executar, \
+             patch.object(busca_lattes.time, "sleep"):
+            resultado = busca_lattes.definir_filtro_formacao(self.aba, instituicao)
+        return resultado, executar
+
+    def test_aplica_o_filtro_com_a_instituicao_normalizada(self):
+        resultado, executar = self.executar(
+            [self.aplicado("Universidade Regional de Blumenau")],
+            "  Universidade   Regional de Blumenau ",
+        )
+
+        script = executar.call_args.args[1]
+
+        self.assertIn(json.dumps("Universidade Regional de Blumenau", ensure_ascii=True), script)
+        self.assertIn('"nivel": "Mestrado"', script)
+        self.assertEqual(resultado["estado"]["instituicao"], "Universidade Regional de Blumenau")
+
+    def test_remove_o_filtro_com_none(self):
+        resultado, executar = self.executar([self.removido()], None)
+
+        self.assertIn("const instituicao = null;", executar.call_args.args[1])
+        self.assertIsNone(resultado["filtro"])
+
+    def test_instituicao_invalida_nao_acessa_o_navegador(self):
+        for instituicao in ("", "   ", 123):
+            with self.subTest(instituicao=instituicao):
+                with patch.object(busca_lattes, "executar_script_busca") as executar:
+                    with self.assertRaises(ValueError):
+                        busca_lattes.definir_filtro_formacao(self.aba, instituicao)
+
+                executar.assert_not_called()
+
+    def test_aguarda_a_janela_abrir_sem_repetir_alem_do_necessario(self):
+        resultado, executar = self.executar(
+            [{"modal_fechado": True}, {"modal_fechado": True}, self.aplicado("FURB")],
+            "FURB",
+        )
+
+        self.assertEqual(executar.call_count, 3)
+        self.assertEqual(resultado["estado"]["instituicao"], "FURB")
+
+    def test_janela_que_nunca_abre_e_um_erro(self):
+        with patch.object(busca_lattes, "executar_script_busca",
+                          return_value={"modal_fechado": True}) as executar, \
+             patch.object(busca_lattes.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                busca_lattes.definir_filtro_formacao(self.aba, "FURB", tentativas=3)
+
+        self.assertEqual(executar.call_count, 3)
+
+    def test_rejeita_confirmacao_divergente_ou_incompleta(self):
+        correta = self.aplicado("FURB")
+        respostas = [
+            None,
+            {},
+            {**correta, "marcado": False},
+            {**correta, "filtro": {**correta["filtro"], "uf": "SP"}},
+            {**correta, "estado": {**correta["estado"], "instituicao": ""}},
+            {**correta, "estado": {**correta["estado"], "nivel": "0"}},
+            self.aplicado("Outra Instituição"),
+        ]
+
+        for resposta in respostas:
+            with self.subTest(resposta=resposta):
+                with self.assertRaises(RuntimeError):
+                    self.executar([resposta], "FURB")
+
+    def test_rejeita_remocao_nao_confirmada(self):
+        correta = self.removido()
+        respostas = [
+            None,
+            {**correta, "marcado": True},
+            {**correta, "estado": {**correta["estado"], "uf": "SC"}},
+            {**correta, "estado": {**correta["estado"], "instituicao": "FURB"}},
+            self.aplicado("FURB"),
+        ]
+
+        for resposta in respostas:
+            with self.subTest(resposta=resposta):
+                with self.assertRaises(RuntimeError):
+                    self.executar([resposta], None)
+
+
+class TestConferirFiltroFormacao(unittest.TestCase):
+
+    def setUp(self):
+        self.aba = {
+            "type": "page",
+            "url": "https://buscatextual.cnpq.br/buscatextual/busca.do",
+        }
+
+    def lido(self, instituicao):
+        return {
+            "marcado": True,
+            "estado": {**busca_lattes.FILTRO_FORMACAO, "instituicao": instituicao},
+        }
+
+    def sem_filtro(self):
+        return {
+            "marcado": False,
+            "estado": {"nivel": "0", "pais": "0", "regiao": "0", "uf": "0", "instituicao": ""},
+        }
+
+    def conferir(self, resposta, instituicao):
+        with patch.object(busca_lattes, "executar_script_busca", return_value=resposta):
+            return busca_lattes.conferir_filtro_formacao(self.aba, instituicao)
+
+    def test_aceita_o_filtro_esperado_e_a_ausencia_de_filtro(self):
+        self.assertEqual(self.conferir(self.lido("FURB"), " FURB "), self.lido("FURB"))
+        self.assertEqual(self.conferir(self.sem_filtro(), None), self.sem_filtro())
+
+    def test_recusa_filtro_perdido_ou_diferente(self):
+        correta = self.lido("FURB")
+        respostas = [
+            None,
+            {},
+            self.sem_filtro(),
+            {**correta, "marcado": False},
+            {**correta, "estado": {**correta["estado"], "instituicao": "Outra"}},
+            {**correta, "estado": {**correta["estado"], "uf": "SC"}},
+        ]
+        for resposta in respostas:
+            with self.subTest(resposta=resposta):
+                with self.assertRaises(RuntimeError):
+                    self.conferir(resposta, "FURB")
+
+    def test_recusa_filtro_residual_quando_a_busca_deve_ser_sem_filtro(self):
+        with self.assertRaises(RuntimeError):
+            self.conferir(self.lido("FURB"), None)
+
+    def test_instituicao_invalida_nao_acessa_o_navegador(self):
+        for instituicao in ("", "  ", 5):
+            with self.subTest(instituicao=instituicao):
+                with patch.object(busca_lattes, "executar_script_busca") as executar:
+                    with self.assertRaises(ValueError):
+                        busca_lattes.conferir_filtro_formacao(self.aba, instituicao)
+                executar.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

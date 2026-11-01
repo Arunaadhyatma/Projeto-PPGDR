@@ -127,7 +127,7 @@ class TestMestradoAndamento(unittest.TestCase):
         from coleta import busca_assistida as busca
         from testes.teste_selecao_por_curriculo import pagina, candidato, FILA
         c=curriculo();l=pagina([candidato(1,nome='Pessoa Fictícia 1')])
-        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'acionar_busca'), \
+        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'definir_filtro_formacao'),patch.object(busca,'conferir_filtro_formacao'),patch.object(busca,'acionar_busca'), \
              patch.object(busca,'aguardar_resultados',return_value=l), \
              patch.object(busca,'inspecionar_previa',return_value=False), \
              patch.object(busca,'conferir_curriculo_candidato',return_value=c), \

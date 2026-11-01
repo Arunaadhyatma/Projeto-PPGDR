@@ -216,7 +216,7 @@ class TestFluxoAutomatico(unittest.TestCase):
 
     def test_abre_extrai_fecha_sem_confirmacao_e_sem_reabrir_escolhido(self):
         c=candidato(1);p=pagina([c]);dados=curriculo(1)
-        nomes=('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados',
+        nomes=('localizar_aba_busca','preencher_nome_busca','definir_filtro_formacao','conferir_filtro_formacao','acionar_busca','aguardar_resultados',
                'inspecionar_previa','abrir_detalhes_candidato','aguardar_detalhes_candidato',
                'aguardar_previa_candidato','capturar_ids_curriculos','acionar_abertura_curriculo',
                'aguardar_curriculo_confirmado','fechar_aba_extraida','fechar_previa')

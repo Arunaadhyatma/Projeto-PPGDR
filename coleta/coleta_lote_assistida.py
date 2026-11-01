@@ -181,10 +181,12 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_ant
             registro["motivo"] = "sem_nome_exato_apos_todas_paginas"
             print("Todas as páginas conferidas, sem nome exato. Pessoa pulada automaticamente; não se conclui inexistência de currículo.")
             continue
-        except SemResultadosError:
+        except SemResultadosError as erro:
             registro["estado"] = "pulado_sem_extracao"
-            registro["motivo"] = "busca_concluida_sem_resultados"
+            registro["motivo"] = getattr(erro, "motivo", "busca_concluida_sem_resultados")
             print("Nenhum candidato encontrado. Pessoa pulada automaticamente; seguindo o lote.")
+            if registro["motivo"] == "busca_filtrada_sem_resultados":
+                print("A busca usou o filtro de formação: isso não prova que a pessoa não tenha currículo.")
             continue
         except ForaDaPopulacaoError as erro:
             registro["estado"] = "formacao_nao_confirmada"

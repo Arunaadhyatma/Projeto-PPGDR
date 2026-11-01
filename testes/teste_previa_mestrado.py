@@ -198,7 +198,7 @@ class TestFluxoFormacaoPrevia(unittest.TestCase):
         if not elegivel:
             formacao['curso'] = 'Curso Fictício Fora da População'
         curriculo = {'id_lattes': '1234567890123456', 'formacao': [formacao], 'html_validacao': 'Fictício'}
-        nomes = ('localizar_aba_busca', 'preencher_nome_busca', 'acionar_busca', 'aguardar_resultados',
+        nomes = ('localizar_aba_busca', 'preencher_nome_busca','definir_filtro_formacao','conferir_filtro_formacao', 'acionar_busca', 'aguardar_resultados',
                  'inspecionar_previa', 'abrir_detalhes_candidato', 'aguardar_detalhes_candidato',
                  'aguardar_previa_candidato', 'confirmar_resumo_candidato', 'capturar_ids_curriculos',
                  'acionar_abertura_curriculo', 'aguardar_curriculo_confirmado', 'fechar_aba_extraida', 'fechar_previa')
@@ -212,8 +212,10 @@ class TestFluxoFormacaoPrevia(unittest.TestCase):
             if elegivel:
                 resultado = fluxo.executar_busca_assistida('Pessoa Fictícia', egresso=egresso)
             else:
+                # Uma só variação do filtro: este teste trata de uma única consulta.
                 with self.assertRaises(SelecaoPendenteError):
-                    fluxo.executar_busca_assistida('Pessoa Fictícia', egresso=egresso)
+                    fluxo.executar_busca_assistida('Pessoa Fictícia', egresso=egresso,
+                                                   instituicoes=('Universidade Regional de Blumenau',))
                 resultado = None
         mocks['inspecionar_previa'].assert_called_once_with(leitura, leitura['resultados'][0])
         mocks['fechar_aba_extraida'].assert_called_once()

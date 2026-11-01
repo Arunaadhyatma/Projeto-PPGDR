@@ -98,7 +98,7 @@ class TestBuscaPreservaRecusa(PastaTemporaria):
         original = deepcopy(registro)
         candidato_busca = {"nome": "Pessoa Fictícia 1", "descricao": "Descrição fictícia"}
         leitura = {"resultados": [candidato_busca]}
-        nomes = ("preencher_nome_busca", "acionar_busca", "aguardar_resultados",
+        nomes = ("preencher_nome_busca","definir_filtro_formacao","conferir_filtro_formacao", "acionar_busca", "aguardar_resultados",
                  "selecionar_com_paginacao", "abrir_detalhes_candidato", "aguardar_detalhes_candidato",
                  "aguardar_previa_candidato", "confirmar_resumo_candidato", "capturar_ids_curriculos",
                  "acionar_abertura_curriculo", "aguardar_curriculo_confirmado", "fechar_aba_extraida")

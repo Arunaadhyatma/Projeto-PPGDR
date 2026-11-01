@@ -16,7 +16,7 @@ class TestPuloSemResultados(unittest.TestCase):
 
     def test_zero_confirmado_dispensa_selecao(self):
         leitura=self.leitura()
-        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'acionar_busca'), \
+        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'definir_filtro_formacao'),patch.object(busca,'conferir_filtro_formacao'),patch.object(busca,'acionar_busca'), \
              patch.object(espera,'localizar_resultados_busca',return_value=leitura), \
              patch.object(busca,'selecionar_com_paginacao') as selecionar,patch('builtins.print'), \
              patch('builtins.input',side_effect=AssertionError('Não pedir P/E')),self.assertRaises(espera.SemResultadosError):
@@ -24,7 +24,7 @@ class TestPuloSemResultados(unittest.TestCase):
         selecionar.assert_not_called()
 
     def test_lista_vazia_nao_confirmada_nao_e_tratada_como_ausencia(self):
-        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'acionar_busca'), \
+        with patch.object(busca,'preencher_nome_busca'),patch.object(busca,'definir_filtro_formacao'),patch.object(busca,'conferir_filtro_formacao'),patch.object(busca,'acionar_busca'), \
              patch.object(busca,'aguardar_resultados',return_value={'resultados':[]}), \
              patch.object(busca,'selecionar_com_paginacao',return_value=({},None)),patch('builtins.print'):
             self.assertIsNone(busca.executar_busca_assistida('Pessoa Fictícia',aba_busca={}))

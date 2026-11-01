@@ -188,6 +188,21 @@ class TestExecutarLoteSemPerguntas(unittest.TestCase):
         pacote, _ = self.executar([curriculo(1), RuntimeError("falha fictícia")], interativo=False)
         self.assertEqual(pacote["conteudo"]["contexto_lote"]["detalhe_interrupcao"], "falha fictícia")
 
+    def test_busca_filtrada_sem_resultados_registra_o_motivo_proprio(self):
+        from coleta.busca_assistida import SemResultadosFiltradosError
+        pacote, _ = self.executar([curriculo(1), SemResultadosFiltradosError("0"), curriculo(3)],
+                                  interativo=False)
+        estados = {x["id_fila"]: x for x in pacote["conteudo"]["contexto_lote"]["selecionados"]}
+        self.assertEqual(estados["FILA_0002"]["estado"], "pulado_sem_extracao")
+        self.assertEqual(estados["FILA_0002"]["motivo"], "busca_filtrada_sem_resultados")
+        self.assertEqual(estados["FILA_0003"]["estado"], "extraido")
+
+    def test_busca_sem_resultados_comum_mantem_o_motivo_antigo(self):
+        from coleta.espera_resultados import SemResultadosError
+        pacote, _ = self.executar([curriculo(1), SemResultadosError("0"), curriculo(3)], interativo=False)
+        estados = {x["id_fila"]: x for x in pacote["conteudo"]["contexto_lote"]["selecionados"]}
+        self.assertEqual(estados["FILA_0002"]["motivo"], "busca_concluida_sem_resultados")
+
     def test_modo_interativo_continua_perguntando_p_ou_e(self):
         resultado = {}
         with tempfile.TemporaryDirectory() as pasta, \

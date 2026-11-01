@@ -99,7 +99,7 @@ class TestFluxoComHomonimoVazio(unittest.TestCase):
         for i in range(2,5):
             dados[cs[i-1]['nome']]=leitura.extrair_curriculo_confirmado(ABA,cs[i-1],
                 html=html_vazio(cs[i-1]['nome'],f'{i:016d}'))
-        nomes=('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados',
+        nomes=('localizar_aba_busca','preencher_nome_busca','definir_filtro_formacao','conferir_filtro_formacao','acionar_busca','aguardar_resultados',
                'inspecionar_previa','abrir_detalhes_candidato','aguardar_detalhes_candidato',
                'aguardar_previa_candidato','capturar_ids_curriculos','acionar_abertura_curriculo',
                'aguardar_curriculo_confirmado','fechar_aba_extraida','fechar_previa')

@@ -9,6 +9,9 @@ from coleta.abas_lote import (
 from coleta.busca_lattes import (
     localizar_aba_busca,
     preencher_nome_busca,
+    definir_filtro_formacao,
+    conferir_filtro_formacao,
+    INSTITUICOES_FILTRO,
     acionar_busca,
     abrir_detalhes_candidato,
     aguardar_detalhes_candidato,
@@ -29,6 +32,7 @@ from coleta.estado_pagina import EstadoColetaError
 from coleta.procurar_candidato import SemCorrespondenciaError
 from coleta.previa_candidato import inspecionar_previa, fechar_previa
 from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+from coleta.verificacao_candidatos import SelecaoPendenteError
 
 
 def aguardar_usuario(mensagem: str) -> bool:
@@ -52,6 +56,14 @@ def aguardar_usuario(mensagem: str) -> bool:
 
 class PreparacaoBuscaError(RuntimeError):
     """Diagnóstico da etapa de busca, sem expor dados do navegador."""
+
+
+class SemResultadosFiltradosError(SemResultadosError):
+    """Nenhuma variação do filtro de formação devolveu resultados.
+
+    Não prova que a pessoa não tenha currículo: só que nenhum currículo com
+    mestrado na instituição filtrada tem esse nome."""
+    motivo = "busca_filtrada_sem_resultados"
 
 
 def conferir_curriculo_candidato(leitura, candidato):
@@ -85,21 +97,64 @@ def conferir_curriculo_candidato(leitura, candidato):
 
 
 def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
-                            aba_busca: dict | None = None, verificacao_anterior=None) -> dict | None:
-    """Mantem as referencias da busca ate a extracao em memoria."""
+                            aba_busca: dict | None = None, verificacao_anterior=None,
+                            instituicoes=INSTITUICOES_FILTRO) -> dict | None:
+    """Busca por nome com filtro de formação (mestrado na instituição) e variações.
+
+    Cada variação da instituição é uma pesquisa filtrada; passa à seguinte quando
+    a anterior não devolve resultados ou não confirma a formação. `instituicoes`
+    com None faz a pesquisa sem filtro (busca completa pelo nome). Sem `egresso`
+    (uso manual) a busca não usa filtro.
+    """
 
     if not isinstance(nome, str) or not nome.strip():
         raise ValueError("Informe um nome para pesquisar.")
-
-    nome = " ".join(nome.split())
     if aba_busca is not None and not isinstance(aba_busca, dict):
         raise ValueError("A aba de busca deve ser um dicionário.")
+    if egresso is None:
+        return _buscar_e_extrair(nome, egresso=egresso, aba_busca=aba_busca,
+                                 verificacao_anterior=verificacao_anterior, filtrar=False,
+                                 instituicao=None, tentadas=[])
+
+    instituicoes = tuple(instituicoes)
+    if not instituicoes:
+        raise ValueError("Informe ao menos uma variação de instituição.")
+    tentadas, pendente = [], None
+    for instituicao in instituicoes:
+        tentadas.append(instituicao)
+        try:
+            return _buscar_e_extrair(nome, egresso=egresso, aba_busca=aba_busca,
+                                     verificacao_anterior=verificacao_anterior, filtrar=True,
+                                     instituicao=instituicao, tentadas=list(tentadas))
+        except SemResultadosError:
+            if instituicao is None:
+                raise
+            print(f"Nenhum resultado com o filtro de formação ({instituicao}).")
+        except SelecaoPendenteError as erro:
+            if erro.verificacao_selecao.get("estado") != "sem_formacao":
+                raise
+            pendente = erro
+            print(f"Nenhum currículo confirmou a formação com o filtro ({instituicao}).")
+    if pendente is not None:
+        raise pendente
+    raise SemResultadosFiltradosError("Nenhum candidato encontrado com o filtro de formação.")
+
+
+def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar, instituicao, tentadas):
+    """Uma pesquisa (filtrada ou não) até a extração em memória."""
+
+    nome = " ".join(nome.split())
 
     print("1/5 — Preenchendo e acionando a busca por nome.")
     try:
         aba = localizar_aba_busca() if aba_busca is None else aba_busca
         # O preenchimento confere o domínio e os controles no DOM atual.
         preencher_nome_busca(aba, nome)
+        if filtrar:
+            definir_filtro_formacao(aba, instituicao)
+            conferir_filtro_formacao(aba, instituicao)
+            print(f"Filtro de formação: Mestrado em {instituicao}." if instituicao
+                  else "Pesquisa completa pelo nome, sem filtro de formação.")
     except Exception as erro:
         raise PreparacaoBuscaError(
             "Falha ao preparar ou preencher o formulário. A pesquisa não foi acionada. "
@@ -127,10 +182,20 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
         opcoes['conferir_curriculo'] = conferir_curriculo_candidato
     if verificacao_anterior is not None:
         opcoes['verificacao_anterior'] = verificacao_anterior
-    leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, **opcoes)
+    filtro = ({"nivel_formacao": egresso["nivel_formacao"], "instituicao": instituicao,
+               "tentativas": tentadas} if filtrar else None)
+    try:
+        leitura, escolhido = selecionar_com_paginacao(leitura, nome, selecionar=confirmar_candidato, **opcoes)
+    except (Exception, KeyboardInterrupt) as erro:
+        evidencia = getattr(erro, "verificacao_selecao", None)
+        if filtro is not None and isinstance(evidencia, dict):
+            evidencia["filtro_formacao"] = deepcopy(filtro)
+        raise
 
     if '_curriculo_verificado' in leitura:
         curriculo = deepcopy(leitura['_curriculo_verificado'])
+        if filtro is not None:
+            curriculo['verificacao_selecao']['filtro_formacao'] = deepcopy(filtro)
         decisao = leitura['selecao_automatica']
         evidencia = validar_populacao(curriculo)
         if (evidencia.get('fonte_curso') == 'resumo_curriculo'

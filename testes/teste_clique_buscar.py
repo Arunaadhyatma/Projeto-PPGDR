@@ -63,7 +63,7 @@ class TestCliqueBuscar(unittest.TestCase):
     def test_fluxo_aguarda_resultados_depois_de_clique_incerto(self):
         from coleta import busca_assistida as fluxo
         leitura = {"resultados": []}
-        with patch.object(fluxo, "preencher_nome_busca"), \
+        with patch.object(fluxo,"preencher_nome_busca"),patch.object(fluxo,"definir_filtro_formacao"),patch.object(fluxo,"conferir_filtro_formacao"), \
              patch.object(busca, "executar_script_busca", side_effect=cdp.AcionamentoIncertoError) as executar, \
              patch.object(fluxo, "aguardar_resultados", return_value=leitura) as aguardar, \
              patch.object(fluxo, "selecionar_com_paginacao", return_value=(leitura, None)), \

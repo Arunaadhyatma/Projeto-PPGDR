@@ -62,7 +62,7 @@ class TestSelecaoAutomatica(unittest.TestCase):
     def simular_fluxo(self, compativel):
         if not compativel:self.curriculo['formacao'][0]['ano_fim']=None
         decisao={'criterios':self.criterios,'motivo':'Correspondência fictícia'}
-        nomes=('localizar_aba_busca','preencher_nome_busca','acionar_busca','aguardar_resultados',
+        nomes=('localizar_aba_busca','preencher_nome_busca','definir_filtro_formacao','conferir_filtro_formacao','acionar_busca','aguardar_resultados',
                'selecionar_com_paginacao','abrir_detalhes_candidato','aguardar_detalhes_candidato',
                'capturar_ids_curriculos','acionar_abertura_curriculo','aguardar_curriculo_confirmado','fechar_aba_extraida',
                'aguardar_previa_candidato','confirmar_resumo_candidato')

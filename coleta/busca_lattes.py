@@ -194,6 +194,199 @@ def preencher_nome_busca(aba: dict, nome: str) -> dict:
 
     return resultado
 
+# Filtro "Formação Acadêmica/Titulação" da busca simples do Lattes. Restringe a
+# busca a currículos com mestrado na instituição informada; o curso
+# (Desenvolvimento Regional) continua sendo confirmado no currículo completo.
+# País, região e UF ficam em "Todos": com eles o site devolveu zero resultado
+# para quem tem o cadastro sem esses campos (teste real de 01/11/2026).
+FILTRO_FORMACAO = {"nivel": "Mestrado", "pais": "0", "regiao": "0", "uf": "0"}
+
+# O campo Instituição compara com o nome por extenso gravado no currículo: a
+# sigla "FURB" não encontra os mesmos currículos. Ordem: da mais abrangente à menos.
+INSTITUICOES_FILTRO = ("Universidade Regional de Blumenau", "FURB")
+
+
+def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: int = 10) -> dict:
+    """Aplica (ou remove, com None) o filtro de formação, sem executar a pesquisa."""
+
+    if instituicao is not None and (not isinstance(instituicao, str) or not instituicao.strip()):
+        raise ValueError("Informe a instituição do filtro ou None para removê-lo.")
+
+    instituicao = None if instituicao is None else " ".join(instituicao.split())
+
+    script = r"""
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+
+        const instituicao = __INSTITUICAO_JSON__;
+        const desejado = __FILTRO_JSON__;
+
+        const unico = (raiz, seletor) => {
+            const encontrados = raiz.querySelectorAll(seletor);
+            if (encontrados.length !== 1) {
+                throw new Error("Controle do filtro de formação indisponível.");
+            }
+            return encontrados[0];
+        };
+
+        const marca = unico(document, "#filtro2");
+        const modal = unico(document, "#modal_formacao");
+        const campos = {
+            nivel: unico(modal, "#nivelFormacao"),
+            pais: unico(modal, "#paisFormacao"),
+            regiao: unico(modal, "#regiaoFormacao"),
+            uf: unico(modal, "#ufFormacao")
+        };
+        const campoInstituicao = unico(modal, "#nomeInstFormacao");
+        const aplicar = unico(modal, "#preencheCategoriaNivelBolsa");
+        const limpar = unico(modal, "#limparCategoriaNivelBolsa");
+
+        const lerEstado = () => ({
+            nivel: campos.nivel.value, pais: campos.pais.value,
+            regiao: campos.regiao.value, uf: campos.uf.value,
+            instituicao: campoInstituicao.value
+        });
+
+        const avisar = (elemento, evento) =>
+            elemento.dispatchEvent(new Event(evento, {bubbles: true}));
+
+        if (instituicao === null) {
+            const vazio = lerEstado();
+            const ativo = marca.checked || Object.values(vazio).some(
+                valor => valor !== "" && valor !== "0");
+            if (ativo) {
+                limpar.click();
+            }
+            return {filtro: null, marcado: marca.checked, estado: lerEstado()};
+        }
+
+        if (!marca.checked) {
+            marca.click();
+        } else if (modal.getClientRects().length === 0) {
+            // Já aplicado antes: desmarcar e marcar de novo reabre a janela.
+            marca.click();
+            marca.click();
+        }
+
+        if (!marca.checked || modal.getClientRects().length === 0) {
+            return {modal_fechado: true};
+        }
+
+        // Mudar o país pode recarregar as listas de região e UF: repete até estabilizar.
+        for (let volta = 0; volta < 3; volta++) {
+            for (const [nome, campo] of Object.entries(campos)) {
+                if (campo.value === desejado[nome]) continue;
+                if (!Array.from(campo.options).some(o => o.value === desejado[nome])) {
+                    throw new Error("Opção do filtro de formação indisponível: " + nome);
+                }
+                campo.value = desejado[nome];
+                avisar(campo, "change");
+            }
+        }
+        campoInstituicao.value = instituicao;
+        avisar(campoInstituicao, "input");
+        avisar(campoInstituicao, "change");
+
+        const antes = lerEstado();
+        aplicar.click();
+
+        return {filtro: antes, marcado: marca.checked, estado: lerEstado()};
+    })()
+    """.replace("__INSTITUICAO_JSON__", json.dumps(instituicao, ensure_ascii=True)) \
+       .replace("__FILTRO_JSON__", json.dumps(FILTRO_FORMACAO, ensure_ascii=True))
+
+    for tentativa in range(tentativas):
+        resultado = executar_script_busca(aba, script)
+
+        if isinstance(resultado, dict) and resultado.get("modal_fechado") is True:
+            time.sleep(0.3)
+            continue
+
+        if instituicao is None:
+            sem_filtro = (
+                isinstance(resultado, dict)
+                and resultado.get("filtro") is None
+                and resultado.get("marcado") is False
+                and all(v in ("", "0") for v in (resultado.get("estado") or {}).values())
+                and isinstance(resultado.get("estado"), dict)
+            )
+            if not sem_filtro:
+                raise RuntimeError("A remoção do filtro de formação não foi confirmada.")
+            return resultado
+
+        esperado = {**FILTRO_FORMACAO, "instituicao": instituicao}
+
+        if (
+            not isinstance(resultado, dict)
+            or resultado.get("filtro") != esperado
+            or resultado.get("estado") != esperado
+            or resultado.get("marcado") is not True
+        ):
+            raise RuntimeError("O filtro de formação não foi confirmado.")
+
+        return resultado
+
+    raise RuntimeError("A janela do filtro de formação não abriu no prazo.")
+
+
+def conferir_filtro_formacao(aba: dict, instituicao: str | None) -> dict:
+    """Confere, sem alterar a página, que o filtro está como o esperado.
+
+    Usado logo antes de acionar a busca: um filtro perdido faria a pesquisa
+    rodar sem restrição e abrir milhares de currículos.
+    """
+
+    if instituicao is not None and (not isinstance(instituicao, str) or not instituicao.strip()):
+        raise ValueError("Informe a instituição do filtro ou None para sem filtro.")
+
+    script = r"""
+    (() => {
+        if (location.hostname !== "buscatextual.cnpq.br") {
+            throw new Error("A aba mudou de endereço.");
+        }
+        const unico = (raiz, seletor) => {
+            const encontrados = raiz.querySelectorAll(seletor);
+            if (encontrados.length !== 1) {
+                throw new Error("Controle do filtro de formação indisponível.");
+            }
+            return encontrados[0];
+        };
+        const marca = unico(document, "#filtro2");
+        const modal = unico(document, "#modal_formacao");
+        return {
+            marcado: marca.checked,
+            estado: {
+                nivel: unico(modal, "#nivelFormacao").value,
+                pais: unico(modal, "#paisFormacao").value,
+                regiao: unico(modal, "#regiaoFormacao").value,
+                uf: unico(modal, "#ufFormacao").value,
+                instituicao: unico(modal, "#nomeInstFormacao").value
+            }
+        };
+    })()
+    """
+
+    resultado = executar_script_busca(aba, script)
+
+    if instituicao is None:
+        esperado = {"nivel": "0", "pais": "0", "regiao": "0", "uf": "0", "instituicao": ""}
+        marcado = False
+    else:
+        esperado = {**FILTRO_FORMACAO, "instituicao": " ".join(instituicao.split())}
+        marcado = True
+
+    if (
+        not isinstance(resultado, dict)
+        or resultado.get("marcado") is not marcado
+        or resultado.get("estado") != esperado
+    ):
+        raise RuntimeError("O filtro de formação mudou antes da pesquisa.")
+
+    return resultado
+
+
 def acionar_busca(aba: dict, nome_esperado: str) -> dict:
     """Aciona uma pesquisa, sem escolher resultados ou resolver CAPTCHA."""
 
@@ -499,6 +692,7 @@ def abrir_detalhes_candidato(
 
             encontrados.push({
                 link,
+                copia,
                 dados: {
                     nome,
                     descricao: extrairTexto(copia),
@@ -510,9 +704,25 @@ def abrir_detalhes_candidato(
         const esperados = __ESPERADOS__;
         const selecionado = __SELECIONADO__;
 
-        // Só localiza a divergência (item, campo e código do caractere);
+        // Estrutura do item (apenas tags e tamanhos): mostra onde está o texto
+        // que a leitura anterior não viu, sem expor o conteúdo.
+        const estruturaDoItem = copia => {
+            const filhos = Array.from(copia.children).slice(0, 10)
+                .map(elemento => elemento.tagName).join(">");
+            const leitor = document.createTreeWalker(copia, NodeFilter.SHOW_TEXT);
+            const textos = [];
+            while (leitor.nextNode() && textos.length < 8) {
+                const texto = leitor.currentNode.nodeValue.trim();
+                if (texto) {
+                    textos.push(leitor.currentNode.parentNode.tagName + ":" + texto.length);
+                }
+            }
+            return " {filhos " + filhos + "; textos " + textos.join(",") + "}";
+        };
+
+        // Só localiza a divergência (item, campo, código do caractere e estrutura);
         // não devolve o texto da pessoa.
-        const detalharDivergencia = (atuais, lidos) => {
+        const detalharDivergencia = (atuais, lidos, copiasAtuais) => {
             if (atuais.length !== lidos.length) {
                 return " [itens: " + atuais.length + " agora, " +
                     lidos.length + " na leitura]";
@@ -528,7 +738,8 @@ def abrir_detalhes_candidato(
                         ? "U+" + t.charCodeAt(k).toString(16).toUpperCase().padStart(4, "0")
                         : "fim";
                     return " [item " + (i + 1) + ", campo " + campo + ", posição " + j +
-                        ": agora " + cp(a, j) + ", leitura " + cp(b, j) + "]";
+                        ": agora " + cp(a, j) + ", leitura " + cp(b, j) + "]" +
+                        estruturaDoItem(copiasAtuais[i]);
                 }
             }
             return " [conteúdo igual; ordem dos campos diferente]";
@@ -540,7 +751,8 @@ def abrir_detalhes_candidato(
         ) {
             throw new Error(
                 "Os resultados mudaram. Leia e confirme novamente." +
-                detalharDivergencia(encontrados.map(item => item.dados), esperados)
+                detalharDivergencia(encontrados.map(item => item.dados), esperados,
+                    encontrados.map(item => item.copia))
             );
         }
 
