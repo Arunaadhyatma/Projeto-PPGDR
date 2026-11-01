@@ -129,9 +129,19 @@ function auditar-lote {
     Invoke-LattesPython -Argumentos @('-m', 'coleta.auditar_pacote', $Pacote)
 }
 
+function triar-lotes {
+    # Classifica os pacotes pendentes (REVISAR, ATENCAO ou SEM PENDENCIAS LOCAIS).
+    # Nao aprova, nao salva e nao altera a fila.
+    param([string]$Pasta)
+
+    $argumentos = @('-m', 'coleta.triagem_pacotes')
+    if ($Pasta) { $argumentos += $Pasta }
+    Invoke-LattesPython -Argumentos $argumentos
+}
+
 function reprocessar-lote {
     param([Parameter(Mandatory = $true, Position = 0)][string]$Pacote)
     Invoke-LattesPython -Argumentos @('-m', 'coleta.reprocessar_pacote', $Pacote)
 }
 
-Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper, auditar-lote, reprocessar-lote
+Export-ModuleMember -Function coletar-egressos, coletar-lote, analisar-lote, listar-lotes, revisar-lote, testar-scraper, auditar-lote, triar-lotes, reprocessar-lote

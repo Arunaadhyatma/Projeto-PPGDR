@@ -38,6 +38,7 @@ Os atalhos são carregados por sessão. Não exigem alteração do perfil pessoa
 | `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento |
 | `testar-scraper` | Executar a suíte completa |
 | `auditar-lote -Pacote <caminho>` | Conferir integridade, campos, contagens e correspondência com o HTML |
+| `triar-lotes [-Pasta <caminho>]` | Classificar todos os pacotes pendentes (REVISAR, ATENÇÃO ou SEM PENDÊNCIAS LOCAIS), sem aprovar nada |
 | `reprocessar-lote -Pacote <caminho>` | Gerar novo pacote pendente a partir do HTML preservado |
 
 ## 1. Abrir os currículos
@@ -125,6 +126,29 @@ disponível. O aviso vale para a espera dos resultados da busca (`coleta/espera_
   para conferir o Brave: não afirma que é CAPTCHA.
 - Outras esperas (paginação, abertura de currículo) não mudam. Decisão de 01/11/2026: a espera de
   30 minutos é uma regra operacional, e não um limite do Lattes.
+
+### Triagem local de pacotes
+
+```powershell
+triar-lotes
+triar-lotes -Pasta "dados/validacao/2015"
+```
+
+Varre os pacotes pendentes e usa a mesma auditoria do `auditar-lote` (hash, divergências entre dados
+e HTML, avisos da fonte). Cada pacote recebe uma classificação, do mais grave ao mais tranquilo:
+
+- **REVISAR:** hash inválido, arquivo ilegível ou qualquer divergência entre dados e HTML.
+- **ATENÇÃO:** sem divergências, mas com avisos da fonte (agrupados por tipo e por currículo) ou lote
+  parcial. Um aviso que o código não reconhece também cai aqui: na dúvida, escala.
+- **SEM PENDÊNCIAS LOCAIS:** zero divergências, zero avisos e lote completo.
+
+Regras: a triagem **não aprova, não salva CSVs, não altera a fila e não grava arquivos**. "Sem pendências
+locais" não é aprovação: a checagem só cobre o que o código sabe conferir, e cada pacote ainda passa
+pela leitura do HTML e pelo `revisar-lote`. Pacotes que já têm revisão registrada (o `revisar-lote`
+grava uma cópia `lote_<id>_revisao_<id>.json` ao lado do original) são pulados sem serem auditados e
+contados. Como a auditoria lê todos os HTMLs, o comando mostra o andamento (`Conferindo 2/5...`) e pode
+levar alguns minutos em pacotes grandes. O relatório usa só `curriculo_NNN`, nunca nomes nem ID Lattes. Decisão de
+01/11/2026 (opção A): a triagem só informa e não imprime o comando de aprovação.
 
 ## 2. Extrair e gerar o pacote
 
