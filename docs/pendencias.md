@@ -1,0 +1,53 @@
+# Pendências
+
+> Lista viva. Marcar como concluída (com data) em vez de apagar, para manter o
+> histórico auditável. "Quem" indica o responsável pela próxima ação.
+
+## Para fechar agora
+
+- [ ] Salvar o lote de 2017 com `revisar-lote` e confirmar o salvamento (usuário).
+- [ ] `testar-scraper`, conferir `git status` e commitar/pushar as alterações de
+  01/11/2026 (usuário).
+- [ ] Apagar `dados/backup_lote_2017_parcial.json`, se tiver sido criado (usuário).
+- [ ] Coletar 2018 em diante, na ordem da fila. Se parar, usar `retomar_lote`.
+
+## Coleta
+
+- [ ] Duas pessoas de 2015 pendentes (busca sem resultados). Decidir com o professor
+  se vale usar `registrar_nao_localizados` (usuário + Metodologia).
+- [ ] Decidir se os lotes de 2002–2008 serão reprocessados antes da análise final e
+  verificar se já foram salvos nos CSVs (usuário).
+- [ ] Verificar o estado dos 15 pendentes de 2009.
+
+## Melhorias do scraper (só depois de fechar o ano em curso)
+
+- [ ] `coletar-lote` avisar quando houver pacote parcial do mesmo ano e sugerir o
+  `retomar_lote`.
+- [ ] Guardar também os pré-resumos já conferidos, para encurtar a varredura inicial
+  de cada retomada.
+- [ ] Mostrar andamento (por exemplo, "113/148") durante a conferência de homônimos.
+- [ ] Mensagem final "Confira o pacote em dados/validacao" aparece mesmo sem pacote
+  gerado; tornar o texto específico.
+- [ ] Se a falha de prévia ou de timeout se repetir: tornar a espera mais tolerante.
+  Só com evidência de recorrência.
+- [ ] Aviso sonoro de CAPTCHA ainda não foi exercitado em operação real; o detector
+  não tem evidência além do relato do operador.
+
+## Perguntas para o professor (Reuniões)
+
+- [ ] Qual ano define a coorte quando período e ano de obtenção divergem?
+- [ ] Nomes muito comuns (100+ resultados): manter a varredura completa ou deixar
+  pendente?
+- [ ] Uso de `registrar_nao_localizados` na análise.
+
+## Refatorações deliberadas (não no meio de uma funcionalidade)
+
+- [ ] Fixture central de currículo fictício e contrato dos dados (por exemplo,
+  `TypedDict`).
+- [ ] Mover o salvamento de `coletar_egressos.py` para módulo próprio e só então
+  apagar o `main()` antigo.
+
+## Documentação
+
+- [ ] Manter estes quatro arquivos atualizados a cada avanço relevante.
+- [ ] Registrar no Relatório as limitações A–G de `achados.md`.
