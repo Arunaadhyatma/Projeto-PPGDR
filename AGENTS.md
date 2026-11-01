@@ -106,3 +106,15 @@ anterior para concluir o salvamento daquele pacote.
 - Na recoleta parcial, preserve os registros anteriores de ambos os grupos.
 - Não sobrescreva pacotes que já receberam revisão. Versões substituídas de
   rascunhos ficam em histórico, fora da seleção automática de rascunhos ativos.
+
+## Parada no meio de um lote — orientação de 01/11/2026
+
+- Se a coleta de um ano parar antes de concluir (erro técnico, timeout, ajuste de
+  código), não rode `coletar-lote` de novo para o mesmo ano: ele recomeça as buscas
+  do zero e não reaproveita as inspeções já feitas, o que multiplica lotes e tempo.
+- Retome pelo pacote parcial: `python -m coleta.retomar_lote <pacote parcial>`.
+  Ele preserva as extrações concluídas e reaproveita os candidatos já inspecionados.
+- Ao corrigir um problema do programa, use o pacote parcial existente como ponto de
+  retomada em vez de gerar um lote novo a cada tentativa.
+- O pacote parcial segue pendente de revisão; a fila e os CSVs não são alterados
+  até a confirmação do salvamento pelo usuário.
