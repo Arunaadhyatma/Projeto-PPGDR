@@ -54,7 +54,7 @@ class TestEsperaResultados(unittest.TestCase):
             ler.assert_called_once()
 
     def test_timeout_nao_pede_enter(self):
-        with patch.object(fluxo.time,'monotonic',side_effect=[0,61]),patch('builtins.print'), \
+        with patch.object(fluxo.time,'monotonic',side_effect=[0,61]),patch('builtins.print'),patch.object(fluxo.aviso_operador,'avisar'), \
              patch('builtins.input',side_effect=AssertionError('Não pedir Enter')):
             with self.assertRaisesRegex(RuntimeError,'prazo'):fluxo.aguardar_resultados('Pessoa Fictícia')
 

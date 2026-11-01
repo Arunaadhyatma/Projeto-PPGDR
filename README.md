@@ -108,6 +108,24 @@ Regras do modo sem perguntas:
   daquela seleção (o rascunho pendente é reutilizado e as extrações novas o substituem).
 - Cada ano gera seus próprios pacotes pendentes de revisão; nada é salvo nem aprovado automaticamente.
 
+### Aviso de CAPTCHA durante a espera da busca
+
+Durante o fluxo de busca do Lattes pode ocorrer um desafio Google reCAPTCHA. O sistema detecta frames
+`recaptcha/api2` e `recaptcha/enterprise`, mas não tenta resolvê-los ou contorná-los: a resolução
+permanece manual. A ausência do detector não deve ser interpretada como garantia de que o serviço está
+disponível. O aviso vale para a espera dos resultados da busca (`coleta/espera_resultados.py`):
+
+- Quando o desafio fica visível, o programa toca um aviso sonoro e escreve uma linha destacada no
+  terminal. O aviso se repete a cada 60 segundos enquanto o desafio continuar visível.
+- Enquanto o desafio está visível, o prazo de 60 segundos fica suspenso, por no máximo 30 minutos
+  (`ESPERA_CAPTCHA_MAXIMA`). Se o desafio sumir, o prazo volta a correr de onde parou.
+- Passados os 30 minutos sem resolução, a coleta para como já parava no prazo, preservando o que foi
+  extraído (pacote parcial), e avisa de novo.
+- Se a busca não avançar por causa não reconhecida, o aviso diz apenas que a busca não avançou e pede
+  para conferir o Brave: não afirma que é CAPTCHA.
+- Outras esperas (paginação, abertura de currículo) não mudam. Decisão de 01/11/2026: a espera de
+  30 minutos é uma regra operacional, e não um limite do Lattes.
+
 ## 2. Extrair e gerar o pacote
 
 ```powershell

@@ -123,7 +123,7 @@ class TestObservacaoEspera(unittest.TestCase):
     def test_captcha_e_observado_sem_resolucao_automatica(self):
         leitura=fixtures.TestEsperaResultados().leitura()
         with patch.object(espera,'localizar_resultados_busca',side_effect=[espera.ResultadosIndisponiveisError(),leitura]), \
-             patch.object(espera,'observar_pagina',return_value='captcha'),patch.object(espera.time,'sleep'),patch('builtins.print') as saida:
+             patch.object(espera,'observar_pagina',return_value='captcha'),patch.object(espera.time,'sleep'),patch.object(espera.aviso_operador,'avisar'),patch('builtins.print') as saida:
             espera.aguardar_resultados('Pessoa Fictícia',aba_busca={})
         self.assertTrue(any('manualmente' in str(c) for c in saida.call_args_list))
 
