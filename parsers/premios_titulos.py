@@ -12,7 +12,9 @@ def _instituicao_explicita(texto: str) -> bool:
     if texto.casefold() in {"apdesign", "fapergs", "univille", "fameblu", "cumulus association",
                             "vitru educação", "junior achievement santa catarina",
                             "ibes - instituto blumenauense de ensino superior",
-                            "european communities trade mark association", "british council"}:
+                            "european communities trade mark association", "british council",
+                            "uniasselvi", "open knowledge brasil", "esso",
+                            "santander/universidad de la rioja"}:
         return True
     prefixo_conjunto = 'british council e '
     if texto.casefold().startswith(prefixo_conjunto):
@@ -23,7 +25,7 @@ def _instituicao_explicita(texto: str) -> bool:
     return bool(re.match(
         r"^(?:(?:Pontifícia|Pontificia)\s+Universidade|University|Universidade|Universidad|Facultad|Faculdade|Fundação|Federação|Instituto|Instituição|"
         r"Centro|Escola|Associação|Sociedade|Prefeitura|Ministério|Secretaria|"
-        r"Governo|Conselho|Academia|Serviço|Sindicato|C[âãa]mara|Assembleia|Senado|Ordem|Polícia)\b",
+        r"Governo|Conselho|Academia|Serviço|Sindicato|C[âãa]mara|Assembleia|Senado|Ordem|Polícia|Tribunal|Liga)\b",
         texto, re.I,
     ) or re.match(r"^(?:[A-Z][A-Z0-9]{1,}|UnC|CNPq)(?=\b|[-/])", texto))
 
