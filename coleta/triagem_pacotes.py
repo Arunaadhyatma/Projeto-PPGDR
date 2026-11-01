@@ -16,6 +16,7 @@ from coleta.auditar_pacote import auditar_pacote
 REVISAR = "REVISAR"
 ATENCAO = "ATENÇÃO"
 SEM_PENDENCIAS = "SEM PENDÊNCIAS LOCAIS"
+SUBSTITUIDO = "SUBSTITUÍDO"
 
 _PADRAO_PACOTE = re.compile(r"lote_[0-9a-f]{32}\.json")
 _PASTAS_IGNORADAS = ("historico", ".rascunho_", ".separacao_", ".organizacao_")
@@ -120,26 +121,73 @@ def _estado_da_revisao(caminho):
     return _estado_parecer(revisoes[-1]) or "revisão ilegível"
 
 
+def _assinatura(caminho):
+    """(criado_em, candidatos planejados, candidatos extraídos) ou None se não der para saber."""
+    try:
+        conteudo = json.loads(Path(caminho).read_text(encoding="utf-8-sig"))["conteudo"]
+        selecionados = conteudo["contexto_lote"]["selecionados"]
+        planejados = frozenset(item["id_fila"] for item in selecionados)
+        extraidos = frozenset(item["id_fila"] for item in selecionados if item.get("estado") == "extraido")
+        criado = conteudo["criado_em"]
+        if not planejados or not isinstance(criado, str):
+            return None
+        return criado, planejados, extraidos
+    except Exception:
+        return None
+
+
+def _substituto(caminho, pacotes, estados, assinaturas):
+    """Pacote que substituiu este, ou None. Exige, ao mesmo tempo: mesma pasta, criado depois,
+    mesmos candidatos planejados, todas as extrações do antigo e revisão aprovada.
+    Na dúvida (qualquer dado ausente), não considera substituído."""
+    def assinatura(alvo):
+        if alvo not in assinaturas:
+            assinaturas[alvo] = _assinatura(alvo)
+        return assinaturas[alvo]
+
+    antiga = assinatura(caminho)
+    if antiga is None:
+        return None
+    for outro in pacotes:
+        if outro == caminho or outro.parent != caminho.parent or estados.get(outro) != "aprovado":
+            continue
+        nova = assinatura(outro)
+        if nova and nova[0] > antiga[0] and nova[1] == antiga[1] and antiga[2] <= nova[2]:
+            return outro
+    return None
+
+
 def triar_pasta(pasta, progresso=None):
-    """Tria os pacotes ainda sem revisão; devolve (resultados, ignorados por estado).
+    """Tria os pacotes ainda sem revisão (os substituídos por outro aprovado não são auditados); devolve (resultados, ignorados por estado).
 
     progresso(numero, total, caminho) é chamado antes de auditar cada pacote, pois a
     auditoria lê todos os HTMLs e pode demorar.
     """
     pacotes = listar_pacotes(pasta)
-    candidatos, ignorados = [], {}
+    candidatos, ignorados, estados = [], {}, {}
     for caminho in pacotes:
         estado = _estado_da_revisao(caminho) or _estado_parecer(caminho)
+        estados[caminho] = estado
         if estado is not None and estado != "pendente":
             ignorados[estado] = ignorados.get(estado, 0) + 1
         else:
             candidatos.append(caminho)
-    resultados = []
-    for numero, caminho in enumerate(candidatos, 1):
+    resultados, a_auditar, assinaturas = [], [], {}
+    for caminho in candidatos:
+        outro = _substituto(caminho, pacotes, estados, assinaturas)
+        if outro is None:
+            a_auditar.append(caminho)
+            continue
+        resultados.append({
+            "caminho": caminho, "classificacao": SUBSTITUIDO, "estado_parecer": "pendente",
+            "total_curriculos": None, "hash": None, "avisos": {},
+            "motivos": [f"Substituído por {outro.name} (mais recente, aprovado, mesmos candidatos). "
+                        "Não foi auditado; confira o pacote indicado."]})
+    for numero, caminho in enumerate(a_auditar, 1):
         if progresso is not None:
-            progresso(numero, len(candidatos), caminho)
+            progresso(numero, len(a_auditar), caminho)
         resultados.append(triar_pacote(caminho))
-    ordem = {REVISAR: 0, ATENCAO: 1, SEM_PENDENCIAS: 2}
+    ordem = {REVISAR: 0, ATENCAO: 1, SEM_PENDENCIAS: 2, SUBSTITUIDO: 3}
     resultados.sort(key=lambda r: (ordem[r["classificacao"]], str(r["caminho"])))
     return resultados, ignorados
 
@@ -171,7 +219,7 @@ def montar_relatorio(resultados, ignorados, raiz):
         linhas.extend(_linhas(resultado, raiz))
         linhas.append("")
     contagem = {c: sum(1 for r in resultados if r["classificacao"] == c)
-                for c in (REVISAR, ATENCAO, SEM_PENDENCIAS)}
+                for c in (REVISAR, ATENCAO, SEM_PENDENCIAS, SUBSTITUIDO)}
     linhas.append("Resumo: " + ", ".join(f"{n} {c}" for c, n in contagem.items()))
     if ignorados:
         linhas.append("Pulados por já terem revisão registrada: " + ", ".join(

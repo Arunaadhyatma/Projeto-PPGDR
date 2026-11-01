@@ -141,6 +141,11 @@ e HTML, avisos da fonte). Cada pacote recebe uma classificação, do mais grave 
 - **ATENÇÃO:** sem divergências, mas com avisos da fonte (agrupados por tipo e por currículo) ou lote
   parcial. Um aviso que o código não reconhece também cai aqui: na dúvida, escala.
 - **SEM PENDÊNCIAS LOCAIS:** zero divergências, zero avisos e lote completo.
+- **SUBSTITUÍDO:** pacote antigo, ainda sem revisão, que foi refeito. Só vale quando existe, na mesma
+  pasta, outro pacote criado depois, com os mesmos candidatos planejados, com todas as extrações do
+  antigo e com revisão **aprovada**. Falhando qualquer condição, segue a triagem normal. O pacote
+  substituído **não é auditado**; o relatório indica qual pacote o substituiu, para você conferir.
+  O arquivo antigo é mantido para auditoria.
 
 Regras: a triagem **não aprova, não salva CSVs, não altera a fila e não grava arquivos**. "Sem pendências
 locais" não é aprovação: a checagem só cobre o que o código sabe conferir, e cada pacote ainda passa

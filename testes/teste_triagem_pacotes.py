@@ -232,5 +232,97 @@ class TestVarreduraERelatorio(BaseTriagem):
         self.assertIn("e mais 3 item", linhas[-1])
 
 
+class TestPacoteSubstituido(BaseTriagem):
+    ANTIGO = "2026-10-31T10:00:00+00:00"
+    NOVO = "2026-10-31T11:00:00+00:00"
+
+    def par(self, pasta="a", *, aprovado=True, criado_antigo=None, criado_novo=None,
+            novo_completo=True, novo_sem_extracao=False):
+        antigo = self.gerar(pasta)
+        self.alterar(antigo, lambda p: p["conteudo"].update(criado_em=criado_antigo or self.ANTIGO),
+                     refazer_hash=True)
+        novo = self.gerar(pasta, completo=novo_completo)
+        def ajustar(p):
+            p["conteudo"]["criado_em"] = criado_novo or self.NOVO
+            if novo_sem_extracao:
+                p["conteudo"]["contexto_lote"]["selecionados"][0]["estado"] = "pulado_sem_extracao"
+        self.alterar(novo, ajustar, refazer_hash=True)
+        if aprovado:
+            copia = novo.with_name(f"{novo.stem}_revisao_{'e' * 32}.json")
+            copia.write_bytes(novo.read_bytes())
+            self.alterar(copia, lambda p: p["parecer"].update(estado="aprovado"), refazer_hash=False)
+        return antigo, novo
+
+    def triar(self):
+        auditados = []
+        original = triagem.triar_pacote
+
+        def espiao(caminho):
+            auditados.append(caminho)
+            return original(caminho)
+
+        with patch.object(triagem, "triar_pacote", espiao):
+            resultados, ignorados = triagem.triar_pasta(self.raiz)
+        return resultados, ignorados, auditados
+
+    def test_pacote_antigo_substituido_por_aprovado_nao_e_auditado(self):
+        antigo, novo = self.par()
+        resultados, ignorados, auditados = self.triar()
+        self.assertEqual(ignorados, {"aprovado": 1})
+        self.assertEqual(auditados, [])
+        self.assertEqual([r["classificacao"] for r in resultados], [triagem.SUBSTITUIDO])
+        self.assertEqual(resultados[0]["caminho"], antigo)
+        self.assertIn(novo.name, resultados[0]["motivos"][0])
+
+    def test_se_o_novo_nao_foi_aprovado_o_antigo_segue_a_triagem_normal(self):
+        antigo, novo = self.par(aprovado=False)
+        resultados, _, auditados = self.triar()
+        self.assertEqual(sorted(auditados), sorted([antigo, novo]))
+        self.assertNotIn(triagem.SUBSTITUIDO, [r["classificacao"] for r in resultados])
+
+    def test_candidatos_diferentes_nao_contam_como_substituicao(self):
+        antigo, _ = self.par(novo_completo=False)  # o novo planeja 2 candidatos
+        _, _, auditados = self.triar()
+        self.assertIn(antigo, auditados)
+
+    def test_novo_que_nao_contem_todas_as_extracoes_do_antigo_nao_substitui(self):
+        antigo, _ = self.par(novo_sem_extracao=True)
+        _, _, auditados = self.triar()
+        self.assertIn(antigo, auditados)
+
+    def test_aprovado_mais_antigo_nao_substitui_o_pendente_mais_recente(self):
+        antigo, novo = self.par(criado_antigo="2026-10-31T12:00:00+00:00")  # "antigo" é o mais novo
+        resultados, _, auditados = self.triar()
+        self.assertEqual(auditados, [antigo])
+        self.assertNotIn(triagem.SUBSTITUIDO, [r["classificacao"] for r in resultados])
+
+    def test_pacote_em_outra_pasta_nao_substitui(self):
+        antigo = self.gerar("2015/a")
+        self.alterar(antigo, lambda p: p["conteudo"].update(criado_em=self.ANTIGO), refazer_hash=True)
+        novo = self.gerar("2016/b")
+        self.alterar(novo, lambda p: p["conteudo"].update(criado_em=self.NOVO), refazer_hash=True)
+        copia = novo.with_name(f"{novo.stem}_revisao_{'f' * 32}.json")
+        copia.write_bytes(novo.read_bytes())
+        self.alterar(copia, lambda p: p["parecer"].update(estado="aprovado"), refazer_hash=False)
+        _, _, auditados = self.triar()
+        self.assertIn(antigo, auditados)
+
+    def test_sem_contexto_de_lote_nao_ha_como_afirmar_substituicao(self):
+        antigo = self.gerar("a", com_contexto=False)
+        _, _, auditados = self.triar()
+        self.assertEqual(auditados, [antigo])
+        self.assertIsNone(triagem._assinatura(antigo))
+
+    def test_relatorio_mostra_o_substituido_por_ultimo_e_conta(self):
+        self.par("a")
+        self.gerar("b", ano=2803)  # um pacote com atenção, em outra pasta
+        resultados, ignorados = triagem.triar_pasta(self.raiz)
+        texto = triagem.montar_relatorio(resultados, ignorados, self.raiz)
+        self.assertIn("1 ATENÇÃO", texto)
+        self.assertIn("1 SUBSTITUÍDO", texto)
+        self.assertLess(texto.index("[ATENÇÃO]"), texto.index("[SUBSTITUÍDO]"))
+        self.assertIn("Substituído por lote_", texto)
+
+
 if __name__ == "__main__":
     unittest.main()
