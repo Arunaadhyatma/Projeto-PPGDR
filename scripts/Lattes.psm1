@@ -23,7 +23,21 @@ function coletar-egressos {
 }
 
 function coletar-lote {
-    Invoke-LattesPython -Argumentos @('-m', 'coleta.coleta_lote_assistida')
+    # Sem parametros: menu interativo, como sempre. Com -Nivel: nenhuma pergunta e
+    # um lote por ano em -Anos (ou um unico lote com todos os anos pendentes).
+    param(
+        [ValidateSet('Mestrado', 'Doutorado')][string]$Nivel,
+        [int[]]$Anos,
+        [int]$Quantidade,
+        [switch]$Simular
+    )
+
+    $argumentos = @('-m', 'coleta.coleta_lote_assistida')
+    if ($Nivel) { $argumentos += @('--nivel', $Nivel.ToLower()) }
+    if ($Anos) { $argumentos += '--anos'; $argumentos += @($Anos | ForEach-Object { "$_" }) }
+    if ($Quantidade) { $argumentos += @('--quantidade', "$Quantidade") }
+    if ($Simular) { $argumentos += '--simular' }
+    Invoke-LattesPython -Argumentos $argumentos
 }
 
 function analisar-lote {

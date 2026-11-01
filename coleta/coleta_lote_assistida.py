@@ -1,6 +1,8 @@
 """Seleciona uma fila e reúne extrações assistidas para revisão obrigatória."""
 
+import argparse
 import json
+import sys
 import time
 from datetime import datetime, timezone
 from copy import deepcopy
@@ -65,7 +67,17 @@ def _coletar_com_repeticao(item, registro):
             print(f"Espera concluída. Refazendo a busca de {item['nome_busca']}.", flush=True)
 
 
-def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_anterior=None) -> Path | list[Path] | None:
+def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_anterior=None,
+                  interativo: bool = True, resultado: dict | None = None) -> Path | list[Path] | None:
+    """Coleta o lote e gera o pacote pendente de revisão.
+
+    interativo=False não faz nenhuma pergunta ao operador: onde o menu pediria
+    P/E (pessoa sem currículo extraído), o lote é encerrado para preservar as
+    evidências. `resultado`, quando informado, recebe `motivo_interrupcao` e
+    `completo` do lote, sem alterar o valor retornado.
+    """
+    if resultado is not None:
+        resultado.clear()
     if not lote:
         return None
     # Valida toda a seleção antes de iniciar qualquer busca.
@@ -122,6 +134,11 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_ant
                 registro["estado"] = "nao_concluido"
                 print("Nenhum currículo foi extraído para esta pessoa.")
                 print("Isso não confirma que ela não possui currículo.")
+                if not interativo:
+                    # Sem operador para decidir, não se descarta ninguém: preserva e encerra.
+                    contexto["motivo_interrupcao"] = "busca_sem_extracao"
+                    print("Modo sem perguntas: lote encerrado para preservar as evidências.")
+                    break
                 while True:
                     resposta = input("P - Pular esta pessoa e continuar; E - Encerrar o lote: ").strip().lower()
                     if resposta in ("p", "e"):
@@ -217,6 +234,8 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_ant
     contexto["total_planejado"] = len(selecionados)
     contexto["total_extraido"] = len(curriculos)
     contexto["completo"] = len(curriculos) == len(selecionados)
+    if resultado is not None:
+        resultado.update(motivo_interrupcao=contexto["motivo_interrupcao"], completo=contexto["completo"])
     tem_evidencias = any(
         isinstance(x.get('verificacao_selecao'), dict)
         and bool(x['verificacao_selecao'].get('candidatos'))
@@ -258,7 +277,85 @@ def executar_lote(lote: list[dict], *, pasta=Path("dados/validacao"), pacote_ant
     return caminho
 
 
-def main() -> int:
+def _ler_argumentos(argv):
+    analisador = argparse.ArgumentParser(
+        prog="python -m coleta.coleta_lote_assistida",
+        description="Coleta assistida em lote (CAPTCHA manual). Sem argumentos, abre o menu interativo.",
+    )
+    analisador.add_argument("--nivel", choices=("mestrado", "doutorado"),
+                            help="Nível da fila. Ativa o modo sem perguntas.")
+    analisador.add_argument("--anos", type=int, nargs="+", metavar="ANO",
+                            help="Anos de defesa da fila, coletados em sequência (um lote por ano). "
+                                 "Sem esta opção, um único lote com todos os anos pendentes.")
+    analisador.add_argument("--quantidade", type=int,
+                            help="Máximo de candidatos por lote (por ano, quando há vários).")
+    analisador.add_argument("--simular", action="store_true",
+                            help="Só lista o que seria coletado; nenhuma busca é iniciada.")
+    argumentos = analisador.parse_args(argv)
+    if argumentos.nivel is None and (argumentos.anos is not None or argumentos.quantidade is not None
+                                     or argumentos.simular):
+        analisador.error("--anos, --quantidade e --simular exigem --nivel.")
+    return argumentos
+
+
+def _coletar_sem_perguntas(argumentos, *, pasta=Path("dados/validacao"),
+                           pasta_fila=Path("dados/restritos")) -> int:
+    """Coleta um lote por ano, em sequência, sem perguntar nada ao operador.
+
+    Continua para o ano seguinte quando o lote termina normalmente, inclusive com
+    pessoas puladas ou seleções pendentes (casos controlados). Para na primeira
+    interrupção (erro, estado incerto do navegador, fechamento de aba, Ctrl+C).
+    O CAPTCHA continua manual: o programa espera pela resolução.
+    """
+    nivel = {"mestrado": "Mestrado", "doutorado": "Doutorado"}[argumentos.nivel]
+    with (Path(pasta_fila) / f"fila_candidatos_{argumentos.nivel}.json").open(encoding="utf-8") as arquivo:
+        candidatos = json.load(arquivo)["candidatos"]
+    anos = list(dict.fromkeys(argumentos.anos)) if argumentos.anos else [None]
+    # Seleciona todas as etapas antes de pesquisar: opção inválida não deixa a sequência pela metade.
+    etapas = [(ano, selecionar_lote(candidatos, nivel=nivel, ano=ano, limite=argumentos.quantidade))
+              for ano in anos]
+    for numero, (ano, lote) in enumerate(etapas, 1):
+        rotulo = str(ano) if ano is not None else "todos os anos pendentes"
+        print(f"\n=== Etapa {numero}/{len(etapas)}: {nivel}, {rotulo} — {len(lote)} candidatos ===")
+        if not lote:
+            print("Nenhum candidato pendente nesta etapa; seguindo.")
+            continue
+        for item in lote:
+            print(f"{item['ano_defesa_informado']} — {item['nome_busca']}")
+        if argumentos.simular:
+            continue
+        resultado = {}
+        executar_lote(lote, pasta=pasta, interativo=False, resultado=resultado)
+        if resultado.get("motivo_interrupcao"):
+            print(f"Sequência encerrada na etapa {numero}/{len(etapas)} "
+                  f"({resultado['motivo_interrupcao']}). Confira o pacote em dados/validacao e o Brave antes de repetir.")
+            return 1
+    if argumentos.simular:
+        print("\nSimulação: nenhuma busca foi iniciada e a fila não foi modificada.")
+    else:
+        print("\nSequência concluída. Os pacotes aguardam revisão; a fila e os CSVs não foram alterados.")
+    return 0
+
+
+def _executar_modo_sem_perguntas(argumentos) -> int:
+    print("COLETA ASSISTIDA EM LOTE — SEM PERGUNTAS — CAPTCHA MANUAL")
+    try:
+        return _coletar_sem_perguntas(argumentos)
+    except (KeyboardInterrupt, EOFError):
+        print("Operação cancelada.")
+        return 130
+    except Exception as erro:
+        print(f"Operação interrompida: {type(erro).__name__}.")
+        if isinstance(erro, (RascunhoError, ValueError)):
+            print(str(erro))
+        print("Se a geração do pacote começou, confira dados/validacao antes de repetir.")
+        return 1
+
+
+def main(argv=()) -> int:
+    argumentos = _ler_argumentos(list(argv))
+    if argumentos.nivel is not None:
+        return _executar_modo_sem_perguntas(argumentos)
     print("COLETA ASSISTIDA EM LOTE — CAPTCHA MANUAL")
     print("1 - Mestrado\n2 - Doutorado\n0 - Cancelar")
     try:
@@ -291,4 +388,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

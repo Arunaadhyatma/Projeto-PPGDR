@@ -32,7 +32,7 @@ Os atalhos são carregados por sessão. Não exigem alteração do perfil pessoa
 | Comando | Função |
 |---|---|
 | `coletar-egressos` | Extrair as abas abertas e gerar um pacote pendente |
-| `coletar-lote` | Escolher nivel, ano e quantidade e iniciar a busca assistida |
+| `coletar-lote` | Escolher nivel, ano e quantidade e iniciar a busca assistida (ou, com `-Nivel -Anos`, coletar sem perguntas) |
 | `analisar-lote` | Escolher um pacote e mostrar o caminho para revisao manual no ChatGPT |
 | `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos |
 | `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento |
@@ -77,6 +77,36 @@ analisar-lote -AbrirPasta
 O comando lista os pacotes originais por data e solicita um número; não seleciona o mais recente automaticamente. Anexe o arquivo escolhido ao ChatGPT. Esse atalho apenas facilita localizar o arquivo: a análise continua manual e o salvamento mantém a aprovação vinculada ao hash e a confirmação S/N de `revisar-lote`. Não é um comando de análise estatística ou de dashboard.
 
 Sem os atalhos, a coleta assistida também pode ser iniciada com `python -m coleta.coleta_lote_assistida`.
+
+### Coleta sem perguntas e em sequência de anos
+
+Com `-Nivel`, o comando não faz nenhuma pergunta e coleta um lote por ano, na ordem informada:
+
+```powershell
+coletar-lote -Nivel Mestrado -Anos 2015,2016 -Quantidade 5
+coletar-lote -Nivel Mestrado -Anos 2015 -Simular
+```
+
+Sem `-Anos`, é feito um único lote com todos os anos pendentes do nível. `-Quantidade` vale por lote
+(por ano). `-Simular` apenas lista o que seria coletado: nenhuma busca é iniciada. Sem parâmetros, o
+menu interativo funciona como antes. Sem os atalhos:
+`python -m coleta.coleta_lote_assistida --nivel mestrado --anos 2015 2016 --quantidade 5 [--simular]`.
+
+Regras do modo sem perguntas:
+
+- O CAPTCHA continua manual: o programa espera pela resolução. As esperas e os prazos existentes não mudam.
+- A sequência segue para o ano seguinte quando o lote termina normalmente, inclusive com pessoas
+  puladas (sem resultados) ou seleções pendentes, que são casos controlados e ficam registrados.
+- A sequência **para** na primeira interrupção: erro, estado incerto do navegador, fechamento de aba
+  não confirmado ou Ctrl+C. O pacote parcial é gerado e o motivo é informado.
+- Onde o menu perguntaria P/E (pessoa sem currículo extraído por causa não reconhecida), o modo sem
+  perguntas **encerra o lote** em vez de pular: decisão de 01/11/2026 para não descartar ninguém sem
+  um operador. O motivo registrado é `busca_sem_extracao`; as extrações já feitas ficam no pacote.
+- Todas as etapas são selecionadas antes da primeira busca: opção inválida não deixa a sequência
+  pela metade.
+- A fila só é atualizada após aprovação e salvamento. Repetir um ano antes de salvar refaz as buscas
+  daquela seleção (o rascunho pendente é reutilizado e as extrações novas o substituem).
+- Cada ano gera seus próprios pacotes pendentes de revisão; nada é salvo nem aprovado automaticamente.
 
 ## 2. Extrair e gerar o pacote
 
