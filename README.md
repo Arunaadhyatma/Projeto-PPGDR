@@ -29,17 +29,46 @@ Import-Module .\scripts\Lattes.psm1 -Force -DisableNameChecking
 
 Os atalhos são carregados por sessão. Não exigem alteração do perfil pessoal do PowerShell. O módulo utiliza o Python da `.venv` do projeto quando disponível e executa os comandos na raiz do repositório.
 
-| Comando | Função |
-|---|---|
-| `coletar-egressos` | Extrair as abas abertas e gerar um pacote pendente |
-| `coletar-lote` | Escolher nivel, ano e quantidade e iniciar a busca assistida (ou, com `-Nivel -Anos`, coletar sem perguntas) |
-| `analisar-lote` | Escolher um pacote e mostrar o caminho para revisao manual no ChatGPT |
-| `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos |
-| `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento |
-| `testar-scraper` | Executar a suíte completa |
-| `auditar-lote -Pacote <caminho>` | Conferir integridade, campos, contagens e correspondência com o HTML |
-| `triar-lotes [-Pasta <caminho>]` | Classificar todos os pacotes pendentes (REVISAR, ATENÇÃO ou SEM PENDÊNCIAS LOCAIS), sem aprovar nada |
-| `reprocessar-lote -Pacote <caminho>` | Gerar novo pacote pendente a partir do HTML preservado |
+### Fluxo do dia a dia
+
+1. `coletar-lote -Nivel Mestrado -Anos 2015`: coleta um lote por ano, sem perguntas (o CAPTCHA continua
+   manual). Sem parâmetros, abre o menu interativo.
+2. `triar-lotes`: lista os pacotes pendentes e indica quais pedem atenção.
+3. Conferência do pacote (dados × HTML) por quem valida, que devolve o veredito e o hash.
+4. `revisar-lote <pacote> <hash>`: registra o parecer e pede a confirmação de salvamento.
+5. `testar-scraper`: sempre que o código for alterado.
+
+Quando o extrator muda, `reprocessar-lote` refaz um pacote a partir do HTML preservado.
+
+### Todos os atalhos
+
+| Comando | Função | Uso |
+|---|---|---|
+| `coletar-lote` | Escolher nivel, ano e quantidade e iniciar a busca assistida (ou, com `-Nivel -Anos`, coletar sem perguntas) | dia a dia |
+| `triar-lotes [-Pasta <caminho>]` | Classificar todos os pacotes pendentes (REVISAR, ATENÇÃO, SEM PENDÊNCIAS LOCAIS ou SUBSTITUÍDO), sem aprovar nada | dia a dia |
+| `revisar-lote` | Registrar o parecer de uma revisão já realizada e confirmar o salvamento | dia a dia |
+| `testar-scraper` | Executar a suíte completa | dia a dia |
+| `reprocessar-lote -Pacote <caminho>` | Gerar novo pacote pendente a partir do HTML preservado | quando o extrator muda |
+| `auditar-lote -Pacote <caminho>` | Conferir integridade, campos, contagens e correspondência com o HTML (a triagem já o usa) | ocasional |
+| `listar-lotes` | Listar os pacotes originais disponíveis, com seus caminhos | ocasional (a `triar-lotes` mostra os pendentes) |
+| `analisar-lote` | Escolher um pacote e mostrar o caminho para revisão manual no ChatGPT | antigo |
+| `coletar-egressos` | Extrair as abas abertas e gerar um pacote pendente | antigo: primeiro comando do scraper, substituído na prática pelo `coletar-lote` |
+
+### Comandos sem atalho
+
+Executados com `python -m` na pasta do repositório.
+
+- `python -m coleta.retomar_lote "<pacote>"`: continua um pacote parcial já reprocessado, sem refazer
+  as extrações concluídas.
+- `python -m coleta.registrar_nao_localizados --nivel Mestrado --ids MES_0000 --observacao "texto"`:
+  registra candidatos como **currículo não localizado** após busca manual, com a data e a observação.
+  Eles saem dos próximos lotes de pendentes e não são marcados como coletados. Pede confirmação S/N e
+  não altera nenhum CSV. Quem foi pulado por busca sem resultados continua pendente e reaparece nos
+  lotes até ser registrado assim.
+- `python -m coleta.reconciliar_fila "<pacote>" [--aplicar]`: ferramenta de conserto. Se um salvamento
+  foi interrompido depois de gravar os CSVs e antes de atualizar a fila, confere se o pacote aprovado
+  corresponde aos CSVs. Sem `--aplicar`, só confere e não altera nada; com `--aplicar` e confirmação,
+  atualiza somente a fila. Não é necessária em operação normal.
 
 ## 1. Abrir os currículos
 
