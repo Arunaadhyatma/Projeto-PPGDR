@@ -188,7 +188,7 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
                 registro = registrar_candidato(candidato, alvo, curriculo, nivel=egresso['nivel_formacao'])
                 relatorio['candidatos'].append(registro)
                 cache[curriculo['id_lattes']] = curriculo
-                print(descrever_resultado_formacao(registro))
+                print(descrever_resultado_formacao(registro, egresso['nivel_formacao']))
             positivos_confirmados = concluir_relatorio(relatorio)
         except (Exception, KeyboardInterrupt) as erro:
             extraido = getattr(erro, 'curriculo_extraido', None)

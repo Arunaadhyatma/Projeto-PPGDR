@@ -3,6 +3,7 @@ import unittest
 from coleta.organizacao_pacotes import desatualizado
 from coleta.populacao import (ForaDaPopulacaoError, curso_e_desenvolvimento_regional,
                               nivel_do_curriculo, validar_populacao)
+from coleta.selecao_resultado import DivergenciaFormacaoError, validar_formacao_automatica
 from coleta.verificacao_candidatos import descrever_resultado_formacao
 
 FURB = "Universidade Regional de Blumenau"
@@ -64,6 +65,32 @@ class TestDoutorado(unittest.TestCase):
     def test_nivel_sem_criterio_e_recusado(self):
         with self.assertRaises(ValueError):
             validar_populacao(curriculo(formacao("Doutorado")), "Graduação")
+
+
+class TestConferenciaAutomaticaDoDoutorado(unittest.TestCase):
+    CRITERIOS = {"nome": "Pessoa Fictícia", "nivel_formacao": "Doutorado",
+                 "curso": "Desenvolvimento Regional", "instituicao": "FURB", "ano_conclusao": 2023}
+
+    def test_doutorado_em_andamento_e_aceito_e_sinalizado(self):
+        dados = curriculo(formacao("Doutorado", situacao="Em andamento"))
+        dados["formacao"][0].update(ano_inicio=2018, ano_fim=None)
+        resultado = validar_formacao_automatica(dados, self.CRITERIOS)
+        self.assertEqual(resultado["situacao_lattes"], "Em andamento")
+        self.assertIs(resultado["conclusao_confirmada_no_lattes"], False)
+        self.assertIsNone(resultado["ano_utilizado"])
+        self.assertIs(resultado["divergencia_ano_fila"], False)
+        self.assertEqual(resultado["ultima_atualizacao_lattes"], "01/01/2026")
+
+    def test_doutorado_concluido_continua_comparando_o_ano_de_fim(self):
+        dados = curriculo(formacao("Doutorado"))
+        dados["formacao"][0].update(ano_fim=2023)
+        resultado = validar_formacao_automatica(dados, self.CRITERIOS)
+        self.assertEqual(resultado["ano_utilizado"], 2023)
+        self.assertIs(resultado["divergencia_ano_fila"], False)
+
+    def test_sem_doutorado_em_dr_na_furb_continua_recusado(self):
+        with self.assertRaises(DivergenciaFormacaoError):
+            validar_formacao_automatica(curriculo(formacao("Mestrado")), self.CRITERIOS)
 
 
 class TestCursoComPontoAntesDoConceito(unittest.TestCase):

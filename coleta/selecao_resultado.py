@@ -78,9 +78,9 @@ def validar_formacao_automatica(curriculo: dict, criterios: dict) -> dict:
     referência de origem: divergência com o término é registrada, não rejeitada.
     """
     evidencia_resumo = None
-    if criterios["nivel_formacao"] == "Mestrado":
+    if criterios["nivel_formacao"] in ("Mestrado", "Doutorado"):
         try:
-            evidencia = validar_populacao(curriculo)
+            evidencia = validar_populacao(curriculo, criterios["nivel_formacao"])
             if evidencia.get('situacao_lattes') == 'Em andamento':
                 formacao = curriculo['formacao'][evidencia['formacao_numero'] - 1]
                 # Não usa início ou obtenção como término de uma formação em andamento.
