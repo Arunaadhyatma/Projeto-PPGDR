@@ -19,6 +19,17 @@
   verificar se já foram salvos nos CSVs (usuário).
 - [ ] Verificar o estado dos 15 pendentes de 2009.
 
+## Filtro de formação e variações da instituição
+
+- [ ] Confirmar se o filtro do Lattes exclui mestrados em andamento (hipótese a
+  partir de `MES_0209` e `MES_0213`). Observar nos próximos anos se casos "Em
+  andamento" voltam a aparecer só na busca sem filtro (Scraper + Metodologia).
+- [ ] Decidir se vale manter um arquivo cumulativo de variantes da instituição
+  encontradas em currículos achados só sem filtro (usuário).
+- [ ] Se surgirem grafias não reconhecidas (`instituicoes_nao_reconhecidas`),
+  decidir com o usuário se entram em `instituicao_e_furb`.
+- [ ] Doutorado: tratar só depois de concluir o mestrado (decisão do usuário).
+
 ## Melhorias do scraper (só depois de fechar o ano em curso)
 
 - [ ] `coletar-lote` avisar quando houver pacote parcial do mesmo ano e sugerir o
@@ -50,4 +61,4 @@
 ## Documentação
 
 - [ ] Manter estes quatro arquivos atualizados a cada avanço relevante.
-- [ ] Registrar no Relatório as limitações A–G de `achados.md`.
+- [ ] Registrar no Relatório as limitações A–G e L–N de `achados.md`.

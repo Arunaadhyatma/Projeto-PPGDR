@@ -48,11 +48,12 @@ foi conferido até a data acima.
 | 2015 | Dois lotes aprovados (3 pessoas; 13 pessoas com 11 extraídas). Duas pessoas seguem pendentes: busca sem resultados. |
 | 2016 | Lote completo (16 de 16) aprovado e salvo. |
 | 2017 | Lote completo (13 de 13) validado e aprovado pelo agente; salvamento pendente do usuário. |
-| 2018 em diante | A coletar, na ordem da fila. |
+| 2018 | Coletado e revisado em 01/11/2026: 13 de 13 (11 no pacote principal e 2 em `desatualizados`, Mestrado em andamento). Dois currículos só foram achados na busca sem filtro. |
+| 2019 em diante | A coletar, na ordem da fila. |
 
 ## Qualidade
 
-- Suíte automatizada: 908 testes OK no ambiente do agente em 01/11/2026. Confirmar
+- Suíte automatizada: 953 testes OK em 01/11/2026. Confirmar
   com `testar-scraper` na máquina do usuário antes de cada commit.
 - Testes usam HTML e registros fictícios. Currículos reais servem para validação
   manual, nunca como fixtures versionadas.

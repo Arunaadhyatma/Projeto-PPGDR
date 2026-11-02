@@ -118,3 +118,18 @@ anterior para concluir o salvamento daquele pacote.
   retomada em vez de gerar um lote novo a cada tentativa.
 - O pacote parcial segue pendente de revisão; a fila e os CSVs não são alterados
   até a confirmação do salvamento pelo usuário.
+
+## Busca com filtro de formação e busca sem filtro — acordo de 01/11/2026
+
+- Pesquise o nome com o filtro de formação do Lattes (nível Mestrado + instituição),
+  nesta ordem: "Universidade Regional de Blumenau", "FURB" e, por último, sem filtro.
+- A busca sem filtro faz parte da varredura completa e vale também para nomes comuns.
+  Ela deve ocorrer quando as variações com filtro não retornarem resultados e também
+  quando retornarem resultados que não confirmem a formação. Só mais de um currículo
+  confirmado interrompe a busca.
+- Não remova nem substitua esse plano por decisão própria. Mudanças nessa regra exigem
+  acordo com o usuário.
+- Se o candidato for encontrado só sem filtro, registre qual grafia da instituição o
+  currículo usa. Não acrescente variantes à lista do filtro sem aprovação do usuário.
+- Divergência momentânea na página de resultados: reler até 3 vezes antes de interromper.
+  Não afrouxe a conferência de segurança.
