@@ -34,3 +34,4 @@
 | Parada no meio de um ano: retomar com `retomar_lote` pelo pacote parcial, e não recomeçar com `coletar-lote`. Regra também em `AGENTS.md`. | 01/11/2026 | Scraper |
 | Normalização de espaços nos resultados da busca segue a regra do navegador (inclui U+FEFF; U+0085 e U+001C não são espaço), para a conferência de segurança não acusar falsas mudanças. | 01/11/2026 | Scraper |
 | Erros técnicos que interrompem o lote passam a registrar o texto no pacote e na tela. | 01/11/2026 | Scraper |
+| Pacote só de evidências, sem currículo aprovável (por exemplo, a repetição de pessoas pendentes), não passa por `revisar-lote` nem é salvo. Fica como registro e não altera a fila. | 02/11/2026 | Scraper |

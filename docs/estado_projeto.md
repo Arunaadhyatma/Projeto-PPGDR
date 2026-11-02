@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em 01/11/2026. Memória operacional compartilhada entre as frentes
+> Atualizado em 02/11/2026. Memória operacional compartilhada entre as frentes
 > (Scraper, Análise, Dashboard, Metodologia, Reuniões e Relatório/Artigo).
 > Este arquivo não contém dados reais: IDs Lattes, nomes e HTMLs de currículos
 > ficam fora do GitHub. Decisões, achados e pendências estão nos outros três
@@ -47,9 +47,9 @@ foi conferido até a data acima.
 | 2009 | 15 pendentes delegados ao agente em 30/10/2026; estado atual não verificado nesta atualização. |
 | 2015 | Dois lotes aprovados (3 pessoas; 13 pessoas com 11 extraídas). Duas pessoas seguem pendentes: busca sem resultados. |
 | 2016 | Lote completo (16 de 16) aprovado e salvo. |
-| 2017 | Lote completo (13 de 13) validado e aprovado pelo agente; salvamento pendente do usuário. |
-| 2018 | Coletado e revisado em 01/11/2026: 13 de 13 (11 no pacote principal e 2 em `desatualizados`, Mestrado em andamento). Dois currículos só foram achados na busca sem filtro. |
-| 2019 em diante | A coletar, na ordem da fila. |
+| 2017 | Lote completo (13 de 13) validado, aprovado e salvo pelo usuário em 02/11/2026. |
+| 2018 a 2026 | Coletados com o filtro de formação (variações da instituição e, por último, sem filtro), validados pelo agente e revisados pelo usuário em 01–02/11/2026. Cada ano tem um pacote principal e, quando houve mestrado em andamento, um em `desatualizados`. Conferir o salvamento de cada pacote com `triar-lotes`. |
+| Pendentes | 32 pessoas sem currículo associado após a varredura final de 02/11/2026 (23 sem resultado na busca; 9 com currículo que não confirma o mestrado). Ver achado P em `achados.md`. |
 
 ## Qualidade
 

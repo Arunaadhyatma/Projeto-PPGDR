@@ -133,3 +133,14 @@ anterior para concluir o salvamento daquele pacote.
   currículo usa. Não acrescente variantes à lista do filtro sem aprovação do usuário.
 - Divergência momentânea na página de resultados: reler até 3 vezes antes de interromper.
   Não afrouxe a conferência de segurança.
+
+## Pessoas pendentes e pacotes só de evidências — orientação de 02/11/2026
+
+- Pessoa com busca concluída sem resultados, ou com seleção pendente por `sem_formacao`,
+  permanece pendente. Não a marque como não localizada e não associe currículo por
+  semelhança de nome.
+- Mestrado citado apenas no resumo do currículo, sem registro de formação, NÃO confirma
+  a formação por decisão própria do agente. Mudar esse critério exige acordo com o
+  usuário e registro em `docs/decisoes.md`.
+- Pacote sem nenhum currículo aprovável (somente evidências) não passa por
+  `revisar-lote` e não é salvo; a auditoria já bloqueia o salvamento.

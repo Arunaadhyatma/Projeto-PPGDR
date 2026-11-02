@@ -5,25 +5,29 @@
 
 ## Para fechar agora
 
-- [ ] Salvar o lote de 2017 com `revisar-lote` e confirmar o salvamento (usuário).
-- [ ] `testar-scraper`, conferir `git status` e commitar/pushar as alterações de
-  01/11/2026 (usuário).
+- [x] Salvar o lote de 2017 com `revisar-lote` e confirmar o salvamento (usuário, 02/11/2026).
+- [x] `testar-scraper`, conferir `git status` e commitar/pushar as alterações de
+  01/11/2026 (usuário, 02/11/2026).
 - [ ] Apagar `dados/backup_lote_2017_parcial.json`, se tiver sido criado (usuário).
-- [ ] Coletar 2018 em diante, na ordem da fila. Se parar, usar `retomar_lote`.
+- [x] Coletar 2018 em diante, na ordem da fila (concluído até 2026 em 02/11/2026).
 
 ## Coleta
 
-- [ ] Duas pessoas de 2015 pendentes (busca sem resultados). Decidir com o professor
-  se vale usar `registrar_nao_localizados` (usuário + Metodologia).
+- [ ] 32 pessoas pendentes após a varredura final de 02/11/2026 (achado P de
+  `achados.md`): 23 sem resultado na busca e 9 com currículo que não confirma o mestrado.
+  Decidir com o professor se vale usar `registrar_nao_localizados` (usuário + Metodologia).
+- [ ] Decidir como tratar os 3 casos de mestrado citado só no resumo (MES_0271,
+  MES_0280, MES_0292; achado O): manter pendentes ou aceitar o resumo como evidência.
+  Aceitar exigiria registro em `decisoes.md` e em `AGENTS.md` (usuário + Metodologia).
 - [ ] Decidir se os lotes de 2002–2008 serão reprocessados antes da análise final e
   verificar se já foram salvos nos CSVs (usuário).
-- [ ] Verificar o estado dos 15 pendentes de 2009.
+- [x] Verificar o estado dos 15 pendentes de 2009 (02/11/2026: 2 seguem pendentes, MES_0072 e MES_0078, sem resultado na busca).
 
 ## Filtro de formação e variações da instituição
 
-- [ ] Confirmar se o filtro do Lattes exclui mestrados em andamento (hipótese a
-  partir de `MES_0209` e `MES_0213`). Observar nos próximos anos se casos "Em
-  andamento" voltam a aparecer só na busca sem filtro (Scraper + Metodologia).
+- [ ] Confirmar se o filtro do Lattes exclui mestrados em andamento. Hipótese
+  sustentada por 11 casos em 11 (achado L); falta um teste direto, por exemplo
+  comparando a busca com e sem filtro para um caso conhecido (Scraper + Metodologia).
 - [ ] Decidir se vale manter um arquivo cumulativo de variantes da instituição
   encontradas em currículos achados só sem filtro (usuário).
 - [ ] Se surgirem grafias não reconhecidas (`instituicoes_nao_reconhecidas`),
@@ -49,7 +53,11 @@
 - [ ] Qual ano define a coorte quando período e ano de obtenção divergem?
 - [ ] Nomes muito comuns (100+ resultados): manter a varredura completa ou deixar
   pendente?
-- [ ] Uso de `registrar_nao_localizados` na análise.
+- [ ] Uso de `registrar_nao_localizados` na análise (32 pessoas pendentes, achado P).
+- [ ] Mestrado citado só no resumo do currículo, sem registro de formação, vale como
+  evidência? (3 casos, achado O.)
+- [ ] O filtro do Lattes parece não retornar mestrados em andamento (11 casos); isso
+  afeta a forma de coletar a próxima coorte?
 
 ## Refatorações deliberadas (não no meio de uma funcionalidade)
 
@@ -61,4 +69,4 @@
 ## Documentação
 
 - [ ] Manter estes quatro arquivos atualizados a cada avanço relevante.
-- [ ] Registrar no Relatório as limitações A–G e L–N de `achados.md`.
+- [ ] Registrar no Relatório as limitações A–G e L–P de `achados.md`.

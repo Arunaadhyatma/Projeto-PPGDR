@@ -29,7 +29,8 @@ Impacta: Análise (o campo de instituição concedente tem lacunas) e Relatório
 
 **E. Pessoa pulada por "busca sem resultados" não é "não localizada".**
 Duas pessoas de 2015 seguem pendentes e reaparecem em todo lote do ano. A busca
-não retornar resultado não prova ausência de currículo.
+não retornar resultado não prova ausência de currículo. Atualização de 02/11/2026: o
+quadro completo das pessoas pendentes está no achado P.
 Impacta: Metodologia (decidir com o professor o uso de `registrar_nao_localizados`),
 Análise, Relatório.
 
@@ -79,7 +80,13 @@ egressos de 2018 (`MES_0209` e `MES_0213`), com Mestrado em DR/FURB declarado co
 mesmo com a instituição do currículo contendo uma das variações usadas. Por isso a
 busca sem filtro é a última tentativa (ver `decisoes.md`).
 Hipótese ainda não confirmada: o filtro de formação do Lattes só retorna mestrados
-concluídos. Os dois currículos tinham última atualização em 2017.
+concluídos. Até 02/11/2026 foram 11 casos de Mestrado "Em andamento" achados só sem
+filtro (2018: MES_0209 e MES_0213; 2019: MES_0234; 2020: MES_0240 e MES_0242; 2021:
+MES_0246; 2022: MES_0261; 2023: MES_0265 e MES_0267; 2025: MES_0286; 2026: MES_0293).
+Em todos, as duas variações com filtro não o retornaram e o currículo declara "Fundação
+Universidade Regional de Blumenau", que o filtro cobre. Nenhum mestrado concluído foi
+achado só sem filtro nos anos de 2018 a 2026. Os anos de 2002 a 2017 foram coletados
+antes do filtro e não entram nessa contagem.
 Impacta: Metodologia (a varredura completa continua necessária), Análise (quem está
 "em andamento" depende da busca sem filtro), Relatório (limitação e justificativa do
 custo da coleta).
@@ -105,3 +112,29 @@ abrir um currículo, relê a página até 3 vezes antes de interromper (ver `dec
 A causa exata do carregamento tardio não foi demonstrada.
 Impacta: Scraper. Para o Relatório, vale como registro de que a coleta tem salvaguardas
 contra associar um currículo à posição errada.
+
+**O. Alguns currículos não registram o mestrado na formação, mas o resumo o cita.**
+Três casos de seleção pendente por `sem_formacao`: MES_0271 (2024), em que a seção de
+formação está vazia e o resumo diz "Mestre em Desenvolvimento Regional pela FURB";
+MES_0280 (2025) e MES_0292 (2026), em que a formação registrada traz só graduação e o
+resumo diz que a pessoa é mestranda em DR/FURB. O critério atual confirma o mestrado
+pelos registros de formação (o resumo só ajuda quando existe um registro de formação
+sem o nome do curso), então esses três não entraram. Se o resumo fosse aceito, entrariam
+sem período, situação ou ano de obtenção estruturados.
+Impacta: Metodologia (decisão pendente, ver `pendencias.md`), Análise (egressos com
+mestrado só no texto) e Relatório (limitação de cobertura).
+
+**P. Pessoas sem currículo associado após a varredura final de 02/11/2026.**
+São 32 pessoas, repetindo a busca para todas as que ainda estavam pendentes, de todos os
+anos, com o mesmo resultado nas repetições de 2025. A busca por nome não retornou currículo para 23 delas. Em 9 a busca
+retornou currículos, mas nenhum confirmou o mestrado em DR/FURB: 3 são os casos do
+achado O, e 6 não têm evidência de mestrado em DR/FURB (MES_0018, MES_0025, MES_0093,
+MES_0094, MES_0287 e MES_0288). Nestes 6, os currículos retornados ou não têm mestrado,
+ou têm mestrado em outras instituições, o que pode indicar homônimos ou currículos
+desatualizados; os dados não permitem separar as duas hipóteses.
+Distribuição por ano de egresso: 2002 (1), 2003 (4), 2005 (3), 2007 (3), 2008 (1),
+2009 (2), 2010 (5), 2013 (2), 2014 (1), 2015 (2), 2022 (1), 2023 (1), 2024 (1), 2025 (2)
+e 2026 (3). Nenhuma delas é dada como "não localizada": a ausência de resultado não
+prova a ausência de currículo.
+Impacta: Análise (viés de cobertura por ano; 2010 e 2003 concentram mais casos),
+Relatório (limitação) e Metodologia (uso de `registrar_nao_localizados`).
