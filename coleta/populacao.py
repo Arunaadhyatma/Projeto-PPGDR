@@ -46,23 +46,32 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
     ) is not None
 
 
-def validar_populacao(curriculo):
-    """Inclui mestrado concluído ou declarado em andamento na FURB.
+def validar_populacao(curriculo, nivel="Mestrado"):
+    """Inclui a formação do nível (concluída ou em andamento) em DR na FURB.
 
-    O resumo pode confirmar o curso omitido na formação quando há um único
-    mestrado na FURB sem curso declarado. Não altera situação, anos ou atualização.
-    Resumo isolado ou curso explicitamente divergente não bastam.
+    Para o mestrado: o resumo pode confirmar o curso omitido na formação quando
+    há um único mestrado na FURB sem curso declarado. Não altera situação, anos
+    ou atualização. Resumo isolado ou curso explicitamente divergente não bastam.
+    Para o doutorado só vale a formação declarada: o resumo não é usado como
+    evidência (regra do mestrado, ainda sem caso real de doutorado que a justifique).
     """
+    tipo = normalizar(nivel)
+    if tipo not in {"mestrado", "doutorado"}:
+        raise ValueError(f"Nível sem critério de inclusão definido: {nivel!r}.")
+    rotulo = "Mestrado" if tipo == "mestrado" else "Doutorado"
     formacoes = curriculo.get("formacao") if isinstance(curriculo, dict) else None
     def evidencia(numero, formacao, **complementos):
         andamento = normalizar(formacao.get('situacao')) == 'em andamento'
         resultado = {"formacao_numero": numero, "criterio":
-            "Mestrado em andamento em Desenvolvimento Regional na FURB, conforme Lattes"
-            if andamento else "Mestrado concluído em Desenvolvimento Regional na FURB"}
+            f"{rotulo} em andamento em Desenvolvimento Regional na FURB, conforme Lattes"
+            if andamento else f"{rotulo} concluído em Desenvolvimento Regional na FURB"}
         if andamento:
             resultado.update(situacao_lattes='Em andamento', conclusao_confirmada_no_lattes=False,
-                             conclusao_mestrado_nao_atualizada=True,
                              ultima_atualizacao_lattes=curriculo.get('ultima_atualizacao_lattes'))
+            if tipo == "mestrado":
+                # Coluna específica do mestrado; o equivalente do doutorado ainda
+                # não foi decidido (pendência registrada).
+                resultado.update(conclusao_mestrado_nao_atualizada=True)
         return {**resultado, **complementos}
     if isinstance(formacoes, list):
         # Prefere a formação concluída quando ambas as situações estão declaradas.
@@ -70,12 +79,12 @@ def validar_populacao(curriculo):
             for numero, f in enumerate(formacoes, 1):
                 if not isinstance(f, dict):
                     continue
-                if (normalizar(f.get("tipo_formacao")) == "mestrado"
-                        and curso_e_desenvolvimento_regional(f.get("curso"))
+                if (normalizar(f.get("tipo_formacao")) == tipo
+                        and curso_e_desenvolvimento_regional(f.get("curso"), nivel)
                         and instituicao_e_furb(f.get("instituicao"))
                         and normalizar(f.get("situacao")) == situacao):
                     return evidencia(numero, f)
-    if isinstance(formacoes, list):
+    if isinstance(formacoes, list) and tipo == "mestrado":
         sem_curso = [(n, f) for n, f in enumerate(formacoes, 1)
                      if isinstance(f, dict) and normalizar(f.get("tipo_formacao")) == "mestrado"
                      and (f.get("curso") is None or isinstance(f.get("curso"), str) and not f["curso"].strip())
@@ -86,7 +95,7 @@ def validar_populacao(curriculo):
             numero, f = sem_curso[0]
             return evidencia(numero, f, fonte_curso="resumo_curriculo", mencoes_resumo=mencoes)
     raise ForaDaPopulacaoError(
-        "Não foi confirmado mestrado concluído ou em andamento em Desenvolvimento Regional na FURB. "
+        f"Não foi confirmado {tipo} concluído ou em andamento em Desenvolvimento Regional na FURB. "
         "Currículo não incluído no lote; a ausência dessa evidência não comprova inexistência da formação."
     )
 
