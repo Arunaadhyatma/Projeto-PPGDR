@@ -1,7 +1,8 @@
 import unittest
 
 from coleta.organizacao_pacotes import desatualizado
-from coleta.populacao import ForaDaPopulacaoError, nivel_do_curriculo, validar_populacao
+from coleta.populacao import (ForaDaPopulacaoError, curso_e_desenvolvimento_regional,
+                              nivel_do_curriculo, validar_populacao)
 from coleta.verificacao_candidatos import descrever_resultado_formacao
 
 FURB = "Universidade Regional de Blumenau"
@@ -63,6 +64,33 @@ class TestDoutorado(unittest.TestCase):
     def test_nivel_sem_criterio_e_recusado(self):
         with self.assertRaises(ValueError):
             validar_populacao(curriculo(formacao("Doutorado")), "Graduação")
+
+
+class TestCursoComPontoAntesDoConceito(unittest.TestCase):
+
+    def test_ponto_apos_regional_e_aceito(self):
+        for texto in ("Desenvolvimento Regional. (Conceito CAPES 5)", "Desenvolvimento Regional.",
+                      "Doutorado em Desenvolvimento Regional. (Conceito CAPES 5)"):
+            with self.subTest(texto=texto):
+                self.assertTrue(curso_e_desenvolvimento_regional(texto, "Doutorado"))
+
+    def test_formas_ja_aceitas_continuam(self):
+        for texto in ("Desenvolvimento Regional", "Desenvolvimento Regional (Conceito CAPES 5)",
+                      "Desenvolvimento Regional - CAPES 4"):
+            with self.subTest(texto=texto):
+                self.assertTrue(curso_e_desenvolvimento_regional(texto, "Doutorado"))
+                self.assertTrue(curso_e_desenvolvimento_regional(texto))
+
+    def test_outros_cursos_continuam_recusados(self):
+        for texto in ("Desenvolvimento Regional e Meio Ambiente", "Desenvolvimento Regional.. (Conceito CAPES 5)",
+                      "Desenvolvimento Regional. Administração", "Desenvolvimento Local."):
+            with self.subTest(texto=texto):
+                self.assertFalse(curso_e_desenvolvimento_regional(texto, "Doutorado"))
+
+    def test_doutorado_com_esse_curso_entra_na_populacao(self):
+        evidencia = validar_populacao(
+            curriculo(formacao("Doutorado", curso="Desenvolvimento Regional. (Conceito CAPES 5)")), "Doutorado")
+        self.assertEqual(evidencia["criterio"], "Doutorado concluído em Desenvolvimento Regional na FURB")
 
 
 class TestDescricaoPorNivel(unittest.TestCase):

@@ -42,7 +42,9 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
     # Complemento de avaliação observado no nome do curso. Só a comparação
     # desconsidera esse sufixo; o registro extraído mantém a grafia integral.
     return re.fullmatch(
-        r"desenvolvimento regional(?:\s*-\s*(?:conceito\s+)?capes\s+[1-7]|\s*\((?:conceito\s+)?capes\s+[1-7]\))?", curso
+        # Ponto final opcional após "regional": observado em doutorado real ("Desenvolvimento
+        # Regional. (Conceito CAPES 5)").
+        r"desenvolvimento regional\.?(?:\s*-\s*(?:conceito\s+)?capes\s+[1-7]|\s*\((?:conceito\s+)?capes\s+[1-7]\))?", curso
     ) is not None
 
 
