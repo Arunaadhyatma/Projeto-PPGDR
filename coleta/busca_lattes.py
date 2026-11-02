@@ -205,9 +205,24 @@ FILTRO_FORMACAO = {"nivel": "Mestrado", "pais": "0", "regiao": "0", "uf": "0"}
 # sigla "FURB" não encontra os mesmos currículos. Ordem: da mais abrangente à menos.
 INSTITUICOES_FILTRO = ("Universidade Regional de Blumenau", "FURB")
 
+# Níveis aceitos no filtro. O valor é o do campo "Nível" da busca do Lattes
+# (observado no HTML real de 02/11/2026: "Mestrado" e "Doutorado").
+NIVEIS_FILTRO = ("Mestrado", "Doutorado")
 
-def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: int = 10) -> dict:
+
+def filtro_formacao_do_nivel(nivel: str = "Mestrado") -> dict:
+    """Filtro de formação para o nível informado (padrão: Mestrado, como sempre foi)."""
+
+    if nivel not in NIVEIS_FILTRO:
+        raise ValueError(f"Nível de formação sem filtro definido: {nivel!r}.")
+    return {**FILTRO_FORMACAO, "nivel": nivel}
+
+
+def definir_filtro_formacao(aba: dict, instituicao: str | None, *,
+                            nivel: str = "Mestrado", tentativas: int = 10) -> dict:
     """Aplica (ou remove, com None) o filtro de formação, sem executar a pesquisa."""
+
+    filtro = filtro_formacao_do_nivel(nivel)
 
     if instituicao is not None and (not isinstance(instituicao, str) or not instituicao.strip()):
         raise ValueError("Informe a instituição do filtro ou None para removê-lo.")
@@ -295,7 +310,7 @@ def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: i
         return {filtro: antes, marcado: marca.checked, estado: lerEstado()};
     })()
     """.replace("__INSTITUICAO_JSON__", json.dumps(instituicao, ensure_ascii=True)) \
-       .replace("__FILTRO_JSON__", json.dumps(FILTRO_FORMACAO, ensure_ascii=True))
+       .replace("__FILTRO_JSON__", json.dumps(filtro, ensure_ascii=True))
 
     for tentativa in range(tentativas):
         try:
@@ -323,7 +338,7 @@ def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: i
                 raise RuntimeError("A remoção do filtro de formação não foi confirmada.")
             return resultado
 
-        esperado = {**FILTRO_FORMACAO, "instituicao": instituicao}
+        esperado = {**filtro, "instituicao": instituicao}
 
         if (
             not isinstance(resultado, dict)
@@ -338,12 +353,14 @@ def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: i
     raise RuntimeError("A janela do filtro de formação não abriu no prazo.")
 
 
-def conferir_filtro_formacao(aba: dict, instituicao: str | None) -> dict:
+def conferir_filtro_formacao(aba: dict, instituicao: str | None, *, nivel: str = "Mestrado") -> dict:
     """Confere, sem alterar a página, que o filtro está como o esperado.
 
     Usado logo antes de acionar a busca: um filtro perdido faria a pesquisa
     rodar sem restrição e abrir milhares de currículos.
     """
+
+    filtro = filtro_formacao_do_nivel(nivel)
 
     if instituicao is not None and (not isinstance(instituicao, str) or not instituicao.strip()):
         raise ValueError("Informe a instituição do filtro ou None para sem filtro.")
@@ -381,7 +398,7 @@ def conferir_filtro_formacao(aba: dict, instituicao: str | None) -> dict:
         esperado = {"nivel": "0", "pais": "0", "regiao": "0", "uf": "0", "instituicao": ""}
         marcado = False
     else:
-        esperado = {**FILTRO_FORMACAO, "instituicao": " ".join(instituicao.split())}
+        esperado = {**filtro, "instituicao": " ".join(instituicao.split())}
         marcado = True
 
     if (

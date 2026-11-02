@@ -185,10 +185,11 @@ def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar
         preencher_nome_busca(aba, nome)
         if filtrar:
             etapa = "aplicar o filtro de formação"
-            definir_filtro_formacao(aba, instituicao)
+            nivel = (egresso or {}).get('nivel_formacao') or 'Mestrado'
+            definir_filtro_formacao(aba, instituicao, nivel=nivel)
             etapa = "conferir o filtro de formação"
-            conferir_filtro_formacao(aba, instituicao)
-            print(f"Filtro de formação: Mestrado em {instituicao}." if instituicao
+            conferir_filtro_formacao(aba, instituicao, nivel=nivel)
+            print(f"Filtro de formação: {nivel} em {instituicao}." if instituicao
                   else "Pesquisa completa pelo nome, sem filtro de formação.")
     except Exception as erro:
         # A mensagem vem do nosso código ou do script da página; não contém dados da pessoa.
