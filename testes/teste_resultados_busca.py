@@ -148,7 +148,10 @@ class TestResultadosBusca(unittest.TestCase):
         self.assertEqual(ler("\ufeff Mestre em DR \ufeff"), "Mestre em DR")
         self.assertEqual(ler("Mestre\u00a0em\u3000DR"), "Mestre em DR")
         self.assertEqual(ler("Mestre\x85em DR"), "Mestre\x85em DR")
-        self.assertEqual(ler("Mestre\x1cem DR"), "Mestre\x1cem DR")
+        # U+001C não é espaço para o JavaScript. Algumas versões do libxml2 (usado pelo
+        # lxml) preservam o caractere; outras o descartam ao ler o HTML. Em ambos os
+        # casos ele não pode virar espaço, que é o que o split() do Python faria.
+        self.assertIn(ler("Mestre\x1cem DR"), ("Mestre\x1cem DR", "Mestreem DR"))
 
 
 if __name__ == "__main__":
