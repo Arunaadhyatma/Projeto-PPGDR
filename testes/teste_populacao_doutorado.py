@@ -1,6 +1,7 @@
 import unittest
 
 from coleta.populacao import ForaDaPopulacaoError, validar_populacao
+from coleta.verificacao_candidatos import descrever_resultado_formacao
 
 FURB = "Universidade Regional de Blumenau"
 
@@ -61,6 +62,21 @@ class TestDoutorado(unittest.TestCase):
     def test_nivel_sem_criterio_e_recusado(self):
         with self.assertRaises(ValueError):
             validar_populacao(curriculo(formacao("Doutorado")), "Graduação")
+
+
+class TestDescricaoPorNivel(unittest.TestCase):
+
+    def test_doutorado_em_andamento_e_descrito_como_doutorado(self):
+        dados = curriculo(formacao("Doutorado", situacao="em andamento"))
+        texto = descrever_resultado_formacao({"dados": dados, "elegivel": True}, "Doutorado")
+        self.assertTrue(texto.startswith("Doutorado em Desenvolvimento Regional na FURB declarado em andamento"))
+        texto = descrever_resultado_formacao({"dados": dados, "elegivel": False}, "Doutorado")
+        self.assertIn("Doutorado em Desenvolvimento Regional na FURB identificado, mas declarado", texto)
+
+    def test_sem_nivel_continua_descrevendo_mestrado(self):
+        dados = curriculo(formacao("Mestrado", situacao="em andamento"))
+        texto = descrever_resultado_formacao({"dados": dados, "elegivel": True})
+        self.assertTrue(texto.startswith("Mestrado em Desenvolvimento Regional na FURB declarado em andamento"))
 
 
 class TestMestradoNaoMudou(unittest.TestCase):

@@ -263,7 +263,7 @@ def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar
                           "filtro. Vale investigar por que o filtro não o retornou.")
             curriculo['verificacao_selecao']['filtro_formacao'] = deepcopy(filtro)
         decisao = leitura['selecao_automatica']
-        evidencia = validar_populacao(curriculo)
+        evidencia = validar_populacao(curriculo, egresso['nivel_formacao'])
         if (evidencia.get('fonte_curso') == 'resumo_curriculo'
                 or evidencia.get('situacao_lattes') == 'Em andamento'):
             curriculo['evidencia_populacao'] = evidencia
@@ -301,11 +301,12 @@ def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar
     print("5/5 — Conferindo abertura, carregamento e identidade.")
     nova_aba, curriculo = aguardar_curriculo_confirmado(ids_anteriores, escolhido)
     try:
-        evidencia_populacao = validar_populacao(curriculo)
+        nivel_populacao = (egresso or {}).get('nivel_formacao') or 'Mestrado'
+        evidencia_populacao = validar_populacao(curriculo, nivel_populacao)
         if (evidencia_populacao.get("fonte_curso") == "resumo_curriculo"
                 or evidencia_populacao.get('situacao_lattes') == 'Em andamento'):
             curriculo = {**curriculo, "evidencia_populacao": evidencia_populacao}
-            print('Mestrado na FURB identificado; situação da formação e fontes preservadas separadamente.')
+            print(f'{nivel_populacao} na FURB identificado; situação da formação e fontes preservadas separadamente.')
     except ForaDaPopulacaoError as erro:
         # A exclusão é provisória: conserva a mesma fotografia para diagnosticar
         # e reprocessar falhas do extrator, fora dos currículos aprováveis.

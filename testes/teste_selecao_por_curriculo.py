@@ -192,14 +192,18 @@ class TestSelecaoPorCurriculo(unittest.TestCase):
 
 
 class TestTermosFormacao(unittest.TestCase):
-    def test_fila_doutorado_tambem_exige_mestrado_e_doutorado_correspondentes(self):
+    def test_fila_doutorado_exige_so_o_doutorado_correspondente(self):
+        # Decisão de 02/11/2026: o doutorado não exige mestrado em DR na FURB.
         dados=curriculo(1)
         self.assertFalse(registrar_candidato(candidato(1),1,dados,nivel='Doutorado')['elegivel'])
         doutorado={**dados['formacao'][0],'tipo_formacao':'Doutorado'}
         dados['formacao'].append(doutorado)
         self.assertTrue(registrar_candidato(candidato(1),1,dados,nivel='Doutorado')['elegivel'])
         dados['formacao']=dados['formacao'][1:]
-        self.assertFalse(registrar_candidato(candidato(1),1,dados,nivel='Doutorado')['elegivel'])
+        registro=registrar_candidato(candidato(1),1,dados,nivel='Doutorado')
+        self.assertTrue(registro['elegivel'])
+        self.assertEqual(registro['motivo'],'Doutorado concluído em Desenvolvimento Regional na FURB confirmado no currículo.')
+        self.assertFalse(registrar_candidato(candidato(1),1,curriculo(1))['motivo'].startswith('Doutorado'))
 
     def test_variacoes_explicitas_de_mestrado(self):
         for texto in ('Mestre em Desenvolvimento Regional - FURB.',

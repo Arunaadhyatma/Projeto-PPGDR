@@ -7,28 +7,29 @@ from coleta.populacao import (validar_populacao, ForaDaPopulacaoError, normaliza
                               instituicao_e_furb, curso_e_desenvolvimento_regional)
 
 
-def descrever_resultado_formacao(registro):
+def descrever_resultado_formacao(registro, nivel='Mestrado'):
     """Explica a situação ao operador sem modificar a evidência persistida."""
     dados = registro.get('dados', {})
+    nivel = 'Doutorado' if nivel == 'Doutorado' else 'Mestrado'
     if registro.get('elegivel'):
         try:
-            evidencia = validar_populacao(dados)
+            evidencia = validar_populacao(dados, nivel)
         except ForaDaPopulacaoError:
             evidencia = {}
         if evidencia.get('situacao_lattes') == 'Em andamento':
             data = dados.get('ultima_atualizacao_lattes') or 'não informada'
-            return ('Mestrado em Desenvolvimento Regional na FURB declarado em andamento no Lattes. '
+            return (f'{nivel} em Desenvolvimento Regional na FURB declarado em andamento no Lattes. '
                     f'Última atualização do currículo: {data}. '
                     'Currículo incluído com essa situação; conclusão não confirmada no Lattes.')
-        return 'Mestrado em Desenvolvimento Regional na FURB confirmado.'
+        return f'{nivel} em Desenvolvimento Regional na FURB confirmado.'
     for formacao in dados.get('formacao', []):
-        if (normalizar(formacao.get('tipo_formacao')) == 'mestrado'
-                and curso_e_desenvolvimento_regional(formacao.get('curso'))
+        if (normalizar(formacao.get('tipo_formacao')) == normalizar(nivel)
+                and curso_e_desenvolvimento_regional(formacao.get('curso'), nivel)
                 and instituicao_e_furb(formacao.get('instituicao'))
                 and normalizar(formacao.get('situacao')) == 'em andamento'):
             atualizado = dados.get('ultima_atualizacao_lattes')
             data = f' Última atualização do currículo: {atualizado}.' if atualizado else ''
-            return ('Mestrado em Desenvolvimento Regional na FURB identificado, mas declarado '
+            return (f'{nivel} em Desenvolvimento Regional na FURB identificado, mas declarado '
                     'em andamento no Lattes.' + data + ' Conclusão não confirmada; evidência preservada.')
     return 'Formação procurada não confirmada neste currículo. Conferindo os demais resultados.'
 
@@ -43,8 +44,9 @@ class SelecaoPendenteError(RuntimeError):
             'Nenhum currículo confirmou a formação procurada; evidências preservadas.'
         )
         if relatorio['estado'] == 'sem_formacao':
-            em_andamento = [descrever_resultado_formacao(x) for x in relatorio['candidatos']
-                            if 'declarado em andamento' in descrever_resultado_formacao(x)]
+            nivel = relatorio.get('nivel_formacao', 'Mestrado')
+            em_andamento = [descrever_resultado_formacao(x, nivel) for x in relatorio['candidatos']
+                            if 'declarado em andamento' in descrever_resultado_formacao(x, nivel)]
             if em_andamento:
                 mensagem = em_andamento[0] + ' Associação mantida pendente.'
         super().__init__(mensagem)
@@ -54,25 +56,18 @@ def registrar_candidato(candidato, pagina, curriculo, *, nivel='Mestrado'):
     dados = deepcopy({k: v for k, v in curriculo.items()
                       if k not in {'html_validacao', 'origem_fila', 'selecao_automatica',
                                    'verificacao_selecao', 'evidencia_populacao'} and not k.startswith('_')})
+    # Decisão de 02/11/2026: cada fila vale pelo seu próprio nível. O doutorado não
+    # exige mestrado na FURB (o mestrado pode ter sido feito em outra instituição).
     try:
-        evidencia = validar_populacao(dados)
-        if nivel == 'Doutorado' and not any(
-            normalizar(f.get('tipo_formacao')) == 'doutorado'
-            and curso_e_desenvolvimento_regional(f.get('curso'), 'Doutorado')
-            and instituicao_e_furb(f.get('instituicao'))
-            and normalizar(f.get('situacao')) == 'concluida' for f in dados.get('formacao', [])):
-            raise ForaDaPopulacaoError('Doutorado concluído em Desenvolvimento Regional na FURB não confirmado.')
+        evidencia = validar_populacao(dados, nivel)
     except ForaDaPopulacaoError as erro:
         elegivel, motivo = False, str(erro)
     else:
         elegivel = True
         if evidencia.get('situacao_lattes') == 'Em andamento':
-            motivo = evidencia['criterio'] + ('; doutorado concluído em Desenvolvimento Regional na FURB confirmado.'
-                                              if nivel == 'Doutorado' else '.')
+            motivo = evidencia['criterio'] + '.'
         else:
-            motivo = ('Mestrado e doutorado concluídos em Desenvolvimento Regional na FURB confirmados no currículo.'
-                      if nivel == 'Doutorado' else
-                      'Mestrado concluído em Desenvolvimento Regional na FURB confirmado no currículo.')
+            motivo = f'{nivel} concluído em Desenvolvimento Regional na FURB confirmado no currículo.'
     return {'candidato': deepcopy(candidato), 'pagina': pagina, 'dados': dados,
             'html': curriculo.get('html_validacao'), 'elegivel': elegivel, 'motivo': motivo}
 
