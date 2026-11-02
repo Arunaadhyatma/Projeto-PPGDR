@@ -153,7 +153,8 @@ def reprocessar_pacote(caminho: Path, *, pasta: Path | None = None) -> Path | li
                 evidencia = selecionado["evidencia_revisao"]
                 resultado = _reextrair(evidencia["dados"], evidencia["html"], ids, "Evidência excluída")
                 try:
-                    validar_populacao(resultado)
+                    validar_populacao(resultado, selecionado.get("nivel_formacao")
+                                      if selecionado.get("nivel_formacao") in ("Mestrado", "Doutorado") else "Mestrado")
                 except ForaDaPopulacaoError as erro:
                     selecionado["evidencia_revisao"] = {
                         **evidencia,

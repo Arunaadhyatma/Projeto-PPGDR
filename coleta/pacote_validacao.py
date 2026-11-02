@@ -149,9 +149,9 @@ def preparar_pacote_validacao(curriculos: list[dict], pasta: Path = Path("dados/
         referencia = f"curriculo_{numero:03d}"
 
         if isinstance(curriculo, dict):
-            from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+            from coleta.populacao import validar_populacao, ForaDaPopulacaoError, nivel_do_curriculo
             try:
-                evidencia = validar_populacao(curriculo)
+                evidencia = validar_populacao(curriculo, nivel_do_curriculo(curriculo))
             except ForaDaPopulacaoError:
                 pass
             else:

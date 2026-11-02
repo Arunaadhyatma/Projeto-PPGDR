@@ -1,6 +1,7 @@
 import unittest
 
-from coleta.populacao import ForaDaPopulacaoError, validar_populacao
+from coleta.organizacao_pacotes import desatualizado
+from coleta.populacao import ForaDaPopulacaoError, nivel_do_curriculo, validar_populacao
 from coleta.verificacao_candidatos import descrever_resultado_formacao
 
 FURB = "Universidade Regional de Blumenau"
@@ -77,6 +78,31 @@ class TestDescricaoPorNivel(unittest.TestCase):
         dados = curriculo(formacao("Mestrado", situacao="em andamento"))
         texto = descrever_resultado_formacao({"dados": dados, "elegivel": True})
         self.assertTrue(texto.startswith("Mestrado em Desenvolvimento Regional na FURB declarado em andamento"))
+
+
+class TestNivelDoCurriculo(unittest.TestCase):
+
+    def test_usa_o_nivel_da_fila_de_origem(self):
+        for nivel in ("Mestrado", "Doutorado"):
+            with self.subTest(nivel=nivel):
+                self.assertEqual(nivel_do_curriculo({"origem_fila": {"nivel_formacao": nivel}}), nivel)
+
+    def test_sem_origem_ou_com_nivel_invalido_vale_mestrado(self):
+        for dados in ({}, None, {"origem_fila": None}, {"origem_fila": {}},
+                      {"origem_fila": {"nivel_formacao": "Graduação"}}):
+            with self.subTest(dados=dados):
+                self.assertEqual(nivel_do_curriculo(dados), "Mestrado")
+
+    def test_doutorado_em_andamento_nao_vai_para_a_pasta_de_desatualizados_do_mestrado(self):
+        dados = {**curriculo(formacao("Doutorado", situacao="em andamento")),
+                 "origem_fila": {"nivel_formacao": "Doutorado"}}
+        self.assertFalse(desatualizado(dados))
+
+    def test_mestrado_em_andamento_continua_desatualizado(self):
+        dados = {**curriculo(formacao("Mestrado", situacao="em andamento")),
+                 "origem_fila": {"nivel_formacao": "Mestrado"}}
+        self.assertTrue(desatualizado(dados))
+        self.assertTrue(desatualizado(curriculo(formacao("Mestrado", situacao="em andamento"))))
 
 
 class TestMestradoNaoMudou(unittest.TestCase):

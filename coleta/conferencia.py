@@ -130,15 +130,16 @@ def conferir_anomalias_fonte(curriculo, referencia):
                           f"declarado na fonte: {ano}, fora do intervalo 1800–2199. "
                           "Valor preservado sem correção; não determina o ano de egresso nem o período.")
     evidencia = curriculo.get("evidencia_populacao")
-    from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+    from coleta.populacao import validar_populacao, ForaDaPopulacaoError, nivel_do_curriculo
+    nivel_curriculo = nivel_do_curriculo(curriculo)
     try:
-        evidencia_atual = validar_populacao(curriculo)
+        evidencia_atual = validar_populacao(curriculo, nivel_curriculo)
     except ForaDaPopulacaoError:
         evidencia_atual = {}
     if evidencia_atual.get('situacao_lattes') == 'Em andamento':
         data = curriculo.get('ultima_atualizacao_lattes') or 'não informada na fonte'
         numero = evidencia_atual['formacao_numero']
-        avisos.append(f'{referencia}: formacao, registro {numero}: mestrado declarado em andamento '
+        avisos.append(f'{referencia}: formacao, registro {numero}: {nivel_curriculo.lower()} declarado em andamento '
                       f'no Lattes; última atualização: {data}. Situação preservada, '
                       'sem inferir conclusão pelo ano de egresso ou pelo ano de obtenção.')
     if isinstance(evidencia, dict) and evidencia.get("fonte_curso") == "resumo_curriculo":
@@ -305,7 +306,8 @@ def conferir_evidencias_revisao(conteudo, *, conferir_elegibilidade=True):
             erros.append(f"{prefixo}: não foi possível conferir a identidade ou reextrair o HTML.")
             continue
         try:
-            validar_populacao(reextraido)
+            nivel_fila = selecionado.get("nivel_formacao")
+            validar_populacao(reextraido, nivel_fila if nivel_fila in ("Mestrado", "Doutorado") else "Mestrado")
         except ForaDaPopulacaoError:
             pass
         else:
@@ -333,15 +335,16 @@ def conferir_conteudo(conteudo):
             erros.append(f"{referencia}: referência inválida.")
         referencias.add(referencia)
         dados = item["dados"]
-        from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+        from coleta.populacao import validar_populacao, ForaDaPopulacaoError, nivel_do_curriculo
+        nivel_item = nivel_do_curriculo(dados)
         try:
-            evidencia = validar_populacao(dados)
+            evidencia = validar_populacao(dados, nivel_item)
             if ((evidencia.get("fonte_curso") == "resumo_curriculo"
                     or evidencia.get('situacao_lattes') == 'Em andamento')
                     and dados.get("evidencia_populacao") != evidencia):
                 erros.append(f"{referencia}: origem da confirmação pelo resumo ou situação declarada ausente ou divergente; reprocesse o pacote.")
         except ForaDaPopulacaoError:
-            erros.append(f"{referencia}: não confirmado mestrado concluído ou em andamento em Desenvolvimento Regional na FURB.")
+            erros.append(f"{referencia}: não confirmado {nivel_item.lower()} concluído ou em andamento em Desenvolvimento Regional na FURB.")
         erros.extend(validar_curriculo({**dados, "html_validacao": item.get("html")}, referencia))
         identidade = dados.get("id_lattes")
         if isinstance(identidade, str):

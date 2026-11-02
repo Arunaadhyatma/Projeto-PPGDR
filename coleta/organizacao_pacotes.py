@@ -8,12 +8,14 @@ import re
 import tempfile
 from uuid import uuid4
 
-from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+from coleta.populacao import validar_populacao, ForaDaPopulacaoError, nivel_do_curriculo
 
 
 def desatualizado(dados):
+    # Só o mestrado tem a sinalização de conclusão não atualizada; o equivalente
+    # do doutorado ainda depende de decisão (pendência).
     try:
-        return validar_populacao(dados).get('conclusao_mestrado_nao_atualizada') is True
+        return validar_populacao(dados, nivel_do_curriculo(dados)).get('conclusao_mestrado_nao_atualizada') is True
     except ForaDaPopulacaoError:
         return False
 

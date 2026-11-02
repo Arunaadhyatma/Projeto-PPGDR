@@ -46,6 +46,13 @@ def curso_e_desenvolvimento_regional(texto, nivel="Mestrado"):
     ) is not None
 
 
+def nivel_do_curriculo(curriculo):
+    """Nível da fila de origem do currículo; sem origem registrada vale Mestrado."""
+    origem = curriculo.get("origem_fila") if isinstance(curriculo, dict) else None
+    nivel = origem.get("nivel_formacao") if isinstance(origem, dict) else None
+    return nivel if nivel in ("Mestrado", "Doutorado") else "Mestrado"
+
+
 def validar_populacao(curriculo, nivel="Mestrado"):
     """Inclui a formação do nível (concluída ou em andamento) em DR na FURB.
 
