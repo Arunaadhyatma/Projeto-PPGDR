@@ -25,9 +25,14 @@ def pasta_por_ano(pasta, curriculos, contexto_lote=None):
                else [x.get('dados', {}).get('origem_fila') for x in curriculos if isinstance(x, dict)])
     anos = [x.get('ano_defesa_informado') if isinstance(x, dict) else None for x in origens] if isinstance(origens,list) else []
     ano = anos[0] if anos and all(type(a) is int and 1900<=a<=2099 for a in anos) and len(set(anos))==1 else None
+    niveis = {x.get('nivel_formacao') for x in origens if isinstance(x, dict)} if isinstance(origens, list) else set()
     destino = pasta
+    # Decisão de 02/11/2026: pacotes de doutorado ficam em dados/validacao/doutorado/<ano>,
+    # separados dos de mestrado. O mestrado segue em dados/validacao/<ano>.
+    if niveis == {'Doutorado'} and pasta.resolve()==Path('dados/validacao').resolve():
+        destino = pasta/'doutorado'
     if ano is not None and (pasta.resolve()==Path('dados/validacao').resolve() or desatualizados and pasta.name!=str(ano)):
-        destino = pasta/str(ano)
+        destino = destino/str(ano)
     if desatualizados:
         destino = destino/'desatualizados'
     if not destino.resolve().is_relative_to(pasta.resolve()):
