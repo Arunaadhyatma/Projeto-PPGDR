@@ -28,10 +28,12 @@ from coleta.paginacao_busca import selecionar_com_paginacao
 from coleta.pacote_validacao import preparar_pacote_validacao
 from coleta.organizacao_pacotes import caminhos_pacotes
 from coleta.espera_resultados import aguardar_resultados, SemResultadosError
+from coleta.nova_consulta import preparar_nova_consulta
 from coleta.estado_pagina import EstadoColetaError
 from coleta.procurar_candidato import SemCorrespondenciaError
 from coleta.previa_candidato import inspecionar_previa, fechar_previa
-from coleta.populacao import validar_populacao, ForaDaPopulacaoError
+from coleta.populacao import (validar_populacao, ForaDaPopulacaoError, normalizar,
+                              instituicao_e_furb, curso_e_desenvolvimento_regional)
 from coleta.verificacao_candidatos import SelecaoPendenteError
 
 
@@ -56,6 +58,10 @@ def aguardar_usuario(mensagem: str) -> bool:
 
 class PreparacaoBuscaError(RuntimeError):
     """Diagnóstico da etapa de busca, sem expor dados do navegador."""
+
+
+# Variações da instituição no filtro e, por último, a busca sem filtro.
+INSTITUICOES_BUSCA = (*INSTITUICOES_FILTRO, None)
 
 
 class SemResultadosFiltradosError(SemResultadosError):
@@ -98,13 +104,14 @@ def conferir_curriculo_candidato(leitura, candidato):
 
 def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
                             aba_busca: dict | None = None, verificacao_anterior=None,
-                            instituicoes=INSTITUICOES_FILTRO) -> dict | None:
+                            instituicoes=INSTITUICOES_BUSCA) -> dict | None:
     """Busca por nome com filtro de formação (mestrado na instituição) e variações.
 
     Cada variação da instituição é uma pesquisa filtrada; passa à seguinte quando
-    a anterior não devolve resultados ou não confirma a formação. `instituicoes`
-    com None faz a pesquisa sem filtro (busca completa pelo nome). Sem `egresso`
-    (uso manual) a busca não usa filtro.
+    a anterior não devolve resultados ou não confirma a formação. O elemento None
+    faz a pesquisa sem filtro (busca completa pelo nome); por padrão é a última
+    tentativa, pois o filtro pode excluir um currículo que o Lattes cadastra de
+    outro modo. Sem `egresso` (uso manual) a busca não usa filtro.
     """
 
     if not isinstance(nome, str) or not nome.strip():
@@ -120,7 +127,14 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     if not instituicoes:
         raise ValueError("Informe ao menos uma variação de instituição.")
     tentadas, pendente = [], None
-    for instituicao in instituicoes:
+    for indice, instituicao in enumerate(instituicoes):
+        if indice:
+            # A variação anterior terminou numa página de resultados (ou vazia):
+            # volta ao formulário pelo botão "Nova consulta" antes de preencher de novo.
+            print("Voltando à busca simples para a próxima variação da instituição."
+                  if instituicao is not None else
+                  "Nenhuma variação com filtro serviu; voltando à busca simples para pesquisar sem filtro.")
+            aba_busca = preparar_nova_consulta()
         tentadas.append(instituicao)
         try:
             return _buscar_e_extrair(nome, egresso=egresso, aba_busca=aba_busca,
@@ -140,25 +154,49 @@ def executar_busca_assistida(nome: str, *, egresso: dict | None = None,
     raise SemResultadosFiltradosError("Nenhum candidato encontrado com o filtro de formação.")
 
 
+def _instituicoes_no_curriculo(dados, nivel):
+    """Instituições, como gravadas no currículo, dos cursos de Desenvolvimento Regional no nível."""
+    encontradas = []
+    for formacao in dados.get('formacao', []):
+        if (normalizar(formacao.get('tipo_formacao')) == normalizar(nivel)
+                and curso_e_desenvolvimento_regional(formacao.get('curso'), nivel)):
+            item = {'instituicao': formacao.get('instituicao'), 'sigla': formacao.get('sigla_instituicao')}
+            if item not in encontradas:
+                encontradas.append(item)
+    return encontradas
+
+
+def _coberta_pelo_filtro(texto, variacoes):
+    """O filtro do Lattes casa a variação como trecho do nome gravado no currículo."""
+    return any(normalizar(v) in normalizar(texto) for v in variacoes if v)
+
+
 def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar, instituicao, tentadas):
     """Uma pesquisa (filtrada ou não) até a extração em memória."""
 
     nome = " ".join(nome.split())
 
     print("1/5 — Preenchendo e acionando a busca por nome.")
+    etapa = "localizar a aba de busca"
     try:
         aba = localizar_aba_busca() if aba_busca is None else aba_busca
         # O preenchimento confere o domínio e os controles no DOM atual.
+        etapa = "preencher o nome"
         preencher_nome_busca(aba, nome)
         if filtrar:
+            etapa = "aplicar o filtro de formação"
             definir_filtro_formacao(aba, instituicao)
+            etapa = "conferir o filtro de formação"
             conferir_filtro_formacao(aba, instituicao)
             print(f"Filtro de formação: Mestrado em {instituicao}." if instituicao
                   else "Pesquisa completa pelo nome, sem filtro de formação.")
     except Exception as erro:
+        # A mensagem vem do nosso código ou do script da página; não contém dados da pessoa.
+        detalhe = " ".join(str(erro).split())[:300]
         raise PreparacaoBuscaError(
             "Falha ao preparar ou preencher o formulário. A pesquisa não foi acionada. "
-            f"Tipo da falha: {type(erro).__name__}. Confira a busca simples no Brave."
+            f"Etapa: {etapa}. Tipo da falha: {type(erro).__name__}"
+            f"{': ' + detalhe if detalhe else ''}. Confira a busca simples no Brave."
         ) from erro
     try:
         acionar_busca(aba, nome)
@@ -189,12 +227,39 @@ def _buscar_e_extrair(nome, *, egresso, aba_busca, verificacao_anterior, filtrar
     except (Exception, KeyboardInterrupt) as erro:
         evidencia = getattr(erro, "verificacao_selecao", None)
         if filtro is not None and isinstance(evidencia, dict):
+            if instituicao is None and evidencia.get("estado") == "sem_formacao":
+                # Busca sem filtro sem confirmação: lista como a instituição aparece nos
+                # cursos de Desenvolvimento Regional não reconhecidos (só o texto da instituição).
+                desconhecidas = []
+                for registro in evidencia.get("candidatos", []):
+                    for item in _instituicoes_no_curriculo(registro.get("dados", {}), egresso["nivel_formacao"]):
+                        if not instituicao_e_furb(item["instituicao"]) and item not in desconhecidas:
+                            desconhecidas.append(item)
+                if desconhecidas:
+                    filtro["instituicoes_nao_reconhecidas"] = desconhecidas
+                    print("Cursos de Desenvolvimento Regional com instituição não reconhecida como a FURB: "
+                          + "; ".join(repr(x["instituicao"]) for x in desconhecidas) + ".")
             evidencia["filtro_formacao"] = deepcopy(filtro)
         raise
 
     if '_curriculo_verificado' in leitura:
         curriculo = deepcopy(leitura['_curriculo_verificado'])
         if filtro is not None:
+            if instituicao is None and len(tentadas) > 1:
+                # Só apareceu sem filtro: guarda como a instituição consta no currículo e se
+                # alguma variação já usada no filtro deveria cobri-la, para ampliar o repertório.
+                variacoes = [x for x in tentadas[:-1] if x]
+                no_curriculo = _instituicoes_no_curriculo(curriculo, egresso["nivel_formacao"])
+                fora = [x for x in no_curriculo
+                        if not _coberta_pelo_filtro(x["instituicao"], variacoes)]
+                filtro["instituicao_no_curriculo"] = no_curriculo
+                filtro["variacao_fora_do_filtro"] = bool(fora)
+                if fora:
+                    print("Encontrado sem filtro. Variação da instituição no currículo, ainda fora do filtro: "
+                          + "; ".join(repr(x["instituicao"]) for x in fora) + ".")
+                else:
+                    print("Encontrado sem filtro, embora a instituição do currículo contenha uma variação do "
+                          "filtro. Vale investigar por que o filtro não o retornou.")
             curriculo['verificacao_selecao']['filtro_formacao'] = deepcopy(filtro)
         decisao = leitura['selecao_automatica']
         evidencia = validar_populacao(curriculo)

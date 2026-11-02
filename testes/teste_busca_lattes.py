@@ -329,6 +329,26 @@ class TestDefinirFiltroFormacao(unittest.TestCase):
         self.assertIn('"nivel": "Mestrado"', script)
         self.assertEqual(resultado["estado"]["instituicao"], "Universidade Regional de Blumenau")
 
+    def test_controles_ainda_nao_montados_sao_aguardados(self):
+        indisponivel = RuntimeError(
+            "Falha ao executar a ação na página: Error: Controle do filtro de formação indisponível.")
+        resultado, executar = self.executar(
+            [indisponivel, indisponivel, self.aplicado("FURB")], "FURB")
+
+        self.assertEqual(executar.call_count, 3)
+        self.assertEqual(resultado["estado"]["instituicao"], "FURB")
+
+    def test_controles_que_nunca_aparecem_param_com_o_erro_original(self):
+        indisponivel = RuntimeError(
+            "Falha ao executar a ação na página: Error: Controle do filtro de formação indisponível.")
+        with patch.object(busca_lattes, "executar_script_busca", side_effect=indisponivel) as executar, \
+             patch.object(busca_lattes.time, "sleep"):
+            with self.assertRaises(RuntimeError) as contexto:
+                busca_lattes.definir_filtro_formacao(self.aba, "FURB", tentativas=3)
+
+        self.assertIn("indisponível", str(contexto.exception))
+        self.assertEqual(executar.call_count, 3)
+
     def test_remove_o_filtro_com_none(self):
         resultado, executar = self.executar([self.removido()], None)
 
@@ -453,3 +473,23 @@ class TestConferirFiltroFormacao(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAbrirDetalhesResultadosMudaram(unittest.TestCase):
+    def leitura(self):
+        candidato = {"nome": "Pessoa Fictícia", "descricao": "", "acao_detalhe": "javascript:abreDetalhe('K1','Pessoa',1,)"}
+        return {"aba": {"id": "A"}, "resultados": [candidato]}, candidato
+
+    def test_divergencia_da_pagina_vira_erro_especifico_sem_clique(self):
+        leitura, candidato = self.leitura()
+        erro = RuntimeError("Falha ao executar a ação na página: Error: Os resultados mudaram. Leia e confirme novamente. [item 1]")
+        with patch.object(busca_lattes, "executar_script_busca", side_effect=erro):
+            with self.assertRaises(busca_lattes.ResultadosMudaramError):
+                busca_lattes.abrir_detalhes_candidato(leitura, candidato)
+
+    def test_outras_falhas_continuam_com_o_tipo_original(self):
+        leitura, candidato = self.leitura()
+        with patch.object(busca_lattes, "executar_script_busca", side_effect=RuntimeError("Outra falha")):
+            with self.assertRaises(RuntimeError) as contexto:
+                busca_lattes.abrir_detalhes_candidato(leitura, candidato)
+        self.assertNotIsInstance(contexto.exception, busca_lattes.ResultadosMudaramError)

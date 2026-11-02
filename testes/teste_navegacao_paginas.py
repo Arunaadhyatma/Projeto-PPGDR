@@ -21,10 +21,39 @@ class TestNavegacaoPaginas(unittest.TestCase):
         primeira,segunda = self.leitura(1),self.leitura(2)
         with patch.object(fluxo,'ler_resultados_busca',return_value=primeira), \
              patch.object(fluxo,'executar_script_busca',return_value={'acionado':True}) as clicar, \
-             patch.object(fluxo,'localizar_resultados_busca',side_effect=[primeira,segunda]), \
+             patch.object(fluxo,'localizar_resultados_busca',side_effect=[primeira,segunda,segunda]), \
              patch.object(fluxo.time,'sleep'):
             self.assertEqual(fluxo.navegar_pagina(primeira,2),segunda)
             clicar.assert_called_once()
+
+    def test_aguarda_descricao_preenchida_depois_da_lista(self):
+        primeira,segunda=self.leitura(1),self.leitura(2)
+        incompleta=self.leitura(2)
+        incompleta['resultados'][0]['descricao']=''
+        with patch.object(fluxo,'ler_resultados_busca',return_value=primeira), \
+             patch.object(fluxo,'executar_script_busca',return_value={'acionado':True}) as clicar, \
+             patch.object(fluxo,'localizar_resultados_busca',side_effect=[incompleta,segunda,segunda]), \
+             patch.object(fluxo.time,'sleep'):
+            entregue=fluxo.navegar_pagina(primeira,2)
+        self.assertEqual(entregue['resultados'][0]['descricao'],'Descrição fictícia')
+        clicar.assert_called_once()
+
+    def test_pagina_que_nao_estabiliza_devolve_ultima_leitura_sem_novo_clique(self):
+        primeira=self.leitura(1)
+        def variando():
+            variando.n+=1
+            leitura=self.leitura(2)
+            leitura['resultados'][0]['descricao']=f'Variação {variando.n}'
+            return leitura
+        variando.n=0
+        with patch.object(fluxo,'ler_resultados_busca',return_value=primeira), \
+             patch.object(fluxo,'executar_script_busca',return_value={'acionado':True}) as clicar, \
+             patch.object(fluxo,'localizar_resultados_busca',side_effect=variando), \
+             patch.object(fluxo.time,'sleep'), \
+             patch.object(fluxo.time,'monotonic',side_effect=[0,0,1,2,3,100,100,100]):
+            entregue=fluxo.navegar_pagina(primeira,2)
+        self.assertTrue(entregue['resultados'][0]['descricao'].startswith('Variação'))
+        clicar.assert_called_once()
 
     def test_nao_navega_se_resultados_mudaram(self):
         with patch.object(fluxo,'ler_resultados_busca',return_value=self.leitura(2)), \

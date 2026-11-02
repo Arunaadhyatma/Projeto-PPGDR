@@ -95,9 +95,34 @@ def navegar_pagina(leitura, destino, *, timeout=10):
                 if conferir_resultados_carregados(nova, consulta.strip().strip("'\"").strip()) is None:
                     time.sleep(0.2)
                     continue
-            return nova
+            return _aguardar_leitura_estavel(nova)
         time.sleep(0.2)
     raise RuntimeError("A página solicitada não ficou pronta. Confira o Brave; o clique não foi repetido.")
+
+
+def _aguardar_leitura_estavel(leitura, *, intervalo=0.5, prazo=8):
+    """Só devolve a página quando duas leituras seguidas dos resultados coincidem.
+
+    O Lattes pode preencher a descrição de um item (em geral o último) depois de a
+    lista já exibir a quantidade esperada de resultados. Uma fotografia tirada nesse
+    intervalo diverge da página real e derruba a conferência seguinte. Nada é clicado
+    aqui. Se a página não estabilizar no prazo, devolve a última leitura e a conferência
+    posterior continua responsável por interromper com diagnóstico.
+    """
+    anterior = leitura
+    limite = time.monotonic() + prazo
+    while time.monotonic() < limite:
+        time.sleep(intervalo)
+        try:
+            atual = localizar_resultados_busca()
+        except RuntimeError:
+            continue
+        if (atual["resultados"] == anterior["resultados"]
+                and extrair_paginacao_busca(atual["html"])["pagina_atual"]
+                == extrair_paginacao_busca(anterior["html"])["pagina_atual"]):
+            return atual
+        anterior = atual
+    return anterior
 
 
 def busca_completa_em_uma_pagina(leitura, nome):

@@ -2,7 +2,9 @@
 from copy import deepcopy
 from difflib import SequenceMatcher
 import re
+import time
 
+from coleta.busca_lattes import ResultadosMudaramError, ler_resultados_busca
 from coleta.espera_resultados import conferir_resultados_carregados, normalizar_nome
 from coleta.estado_pagina import EstadoColetaError
 from coleta.populacao import INSTITUICOES
@@ -32,6 +34,32 @@ def _proximidade_nome(nome_resultado, nome_busca):
     caracteres = SequenceMatcher(None, " ".join(esperado), " ".join(encontrado), autojunk=False).ratio()
     componentes = 2 * len(set(esperado) & set(encontrado)) / (len(set(esperado)) + len(set(encontrado)))
     return (caracteres + componentes) / 2
+
+
+RELEITURAS = 3  # tentativas de conferir o mesmo candidato quando a página ainda se completava
+INTERVALO_RELEITURA = 2  # segundos entre leituras
+
+
+def _reler_pagina(leitura, candidato, pagina, nome, total):
+    """Relê a página atual após uma divergência e localiza o mesmo candidato.
+
+    Só aceita a nova leitura se for a mesma consulta, página e total, e se o
+    candidato (nome e ação de detalhe) continuar único. Nada é clicado aqui.
+    """
+    time.sleep(INTERVALO_RELEITURA)
+    nova = ler_resultados_busca(leitura['aba'])
+    atual = {**leitura, 'aba': nova['aba'], 'html': nova['html'], 'resultados': nova['resultados']}
+    paginacao = extrair_paginacao_busca(atual['html'])
+    if (conferir_resultados_carregados(atual, nome) is None or paginacao['pagina_atual'] != pagina
+            or (paginacao['total_resultados'] or 1) != total):
+        raise EstadoColetaError('Os resultados mudaram antes da conferência do currículo.')
+    iguais = [x for x in atual['resultados']
+              if x['nome'] == candidato['nome'] and x['acao_detalhe'] == candidato['acao_detalhe']]
+    if len(iguais) != 1:
+        raise EstadoColetaError('Os resultados mudaram antes da conferência do currículo.')
+    if iguais[0] != candidato:
+        print('A página completou a descrição do resultado; seguindo com a leitura atual.')
+    return atual, deepcopy(iguais[0])
 
 
 def _ir(leitura, destino, navegar):
@@ -148,7 +176,15 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
                         or (extrair_paginacao_busca(leitura['html'])['total_resultados'] or 1) != total):
                     raise EstadoColetaError('Os resultados mudaram antes da conferência do currículo.')
                 print(f"Conferindo formação no currículo completo de {candidato['nome']}...")
-                curriculo = conferir_curriculo(leitura, deepcopy(candidato))
+                for tentativa in range(1, RELEITURAS + 1):
+                    try:
+                        curriculo = conferir_curriculo(leitura, deepcopy(candidato))
+                        break
+                    except ResultadosMudaramError:
+                        if tentativa == RELEITURAS:
+                            raise
+                        print('A página ainda diferia da leitura; relendo antes de abrir o currículo.')
+                        leitura, candidato = _reler_pagina(leitura, candidato, alvo, nome, total)
                 registro = registrar_candidato(candidato, alvo, curriculo, nivel=egresso['nivel_formacao'])
                 relatorio['candidatos'].append(registro)
                 cache[curriculo['id_lattes']] = curriculo

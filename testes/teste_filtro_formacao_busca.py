@@ -16,7 +16,9 @@ def pendente(estado):
 class TestVariacoesDoFiltro(unittest.TestCase):
 
     def executar(self, efeitos, **opcoes):
+        self.nova = Mock(return_value={"id": "FORMULARIO_NOVO"})
         with patch.object(fluxo, "_buscar_e_extrair", side_effect=efeitos) as interna, \
+             patch.object(fluxo, "preparar_nova_consulta", self.nova), \
              patch("builtins.print"):
             try:
                 resultado = fluxo.executar_busca_assistida("Pessoa Fictícia", egresso=EGRESSO, **opcoes)
@@ -30,6 +32,7 @@ class TestVariacoesDoFiltro(unittest.TestCase):
         self.assertEqual(resultado, {"id": 1})
         self.assertIsNone(erro)
         interna.assert_called_once()
+        self.nova.assert_not_called()
         self.assertEqual(interna.call_args.kwargs["instituicao"], V1)
         self.assertTrue(interna.call_args.kwargs["filtrar"])
         self.assertEqual(interna.call_args.kwargs["tentadas"], [V1])
@@ -39,23 +42,54 @@ class TestVariacoesDoFiltro(unittest.TestCase):
         self.assertEqual(resultado, {"id": 2})
         self.assertEqual([c.kwargs["instituicao"] for c in interna.call_args_list], [V1, V2])
         self.assertEqual(interna.call_args_list[1].kwargs["tentadas"], [V1, V2])
+        # Antes da segunda variação volta ao formulário e usa a aba nova.
+        self.nova.assert_called_once_with()
+        self.assertEqual(interna.call_args_list[1].kwargs["aba_busca"], {"id": "FORMULARIO_NOVO"})
+        self.assertNotEqual(interna.call_args_list[0].kwargs["aba_busca"], {"id": "FORMULARIO_NOVO"})
 
-    def test_todas_sem_resultados_informa_que_a_busca_foi_filtrada(self):
-        _, erro, interna = self.executar([SemResultadosError("0"), SemResultadosError("0")])
+    def test_variacoes_sem_resultado_terminam_na_busca_sem_filtro(self):
+        resultado, erro, interna = self.executar(
+            [SemResultadosError("0"), SemResultadosError("0"), {"id": 5}])
+        self.assertEqual(resultado, {"id": 5})
+        self.assertEqual([c.kwargs["instituicao"] for c in interna.call_args_list], [V1, V2, None])
+        self.assertEqual(interna.call_args_list[2].kwargs["tentadas"], [V1, V2, None])
+        self.assertEqual(self.nova.call_count, 2)
+
+    def test_sem_resultado_tambem_sem_filtro_e_busca_completa_sem_resultados(self):
+        _, erro, interna = self.executar([SemResultadosError("0")] * 3)
+        self.assertIs(type(erro), SemResultadosError)
+        self.assertEqual(interna.call_count, 3)
+
+    def test_sem_filtro_nao_e_tentado_quando_so_as_variacoes_sao_pedidas(self):
+        _, erro, interna = self.executar([SemResultadosError("0"), SemResultadosError("0")],
+                                         instituicoes=(V1, V2))
         self.assertIsInstance(erro, fluxo.SemResultadosFiltradosError)
         self.assertEqual(erro.motivo, "busca_filtrada_sem_resultados")
         self.assertEqual(interna.call_count, 2)
 
     def test_formacao_nao_confirmada_tenta_a_proxima_e_mantem_a_evidencia(self):
         primeira = pendente("sem_formacao")
-        _, erro, _ = self.executar([primeira, SemResultadosError("0")])
+        _, erro, _ = self.executar([primeira, SemResultadosError("0")], instituicoes=(V1, V2))
         self.assertIs(erro, primeira)
 
     def test_formacao_nao_confirmada_em_todas_relanca_a_ultima(self):
         primeira, segunda = pendente("sem_formacao"), pendente("sem_formacao")
-        _, erro, interna = self.executar([primeira, segunda])
+        _, erro, interna = self.executar([primeira, segunda], instituicoes=(V1, V2))
         self.assertIs(erro, segunda)
         self.assertEqual(interna.call_count, 2)
+
+    def test_filtro_com_resultados_sem_confirmacao_tambem_chega_a_busca_sem_filtro(self):
+        resultado, erro, interna = self.executar(
+            [pendente("sem_formacao"), pendente("sem_formacao"), {"id": 6}])
+        self.assertEqual(resultado, {"id": 6})
+        self.assertIsNone(erro)
+        self.assertEqual([c.kwargs["instituicao"] for c in interna.call_args_list], [V1, V2, None])
+
+    def test_sem_confirmacao_nem_sem_filtro_mantem_a_evidencia_da_busca_completa(self):
+        ultima = pendente("sem_formacao")
+        _, erro, interna = self.executar([pendente("sem_formacao"), pendente("sem_formacao"), ultima])
+        self.assertIs(erro, ultima)
+        self.assertEqual(interna.call_count, 3)
 
     def test_mais_de_um_confirmado_nao_tenta_outras_variacoes(self):
         ambiguo = pendente("ambiguo")
@@ -144,3 +178,94 @@ class TestPreparoDoFiltro(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFalhaDePreparacao(unittest.TestCase):
+    def test_mensagem_informa_a_etapa_e_o_motivo(self):
+        with patch.object(fluxo, "preencher_nome_busca"), \
+             patch.object(fluxo, "definir_filtro_formacao",
+                          side_effect=RuntimeError("Controle do filtro de formação indisponível.")), \
+             patch("builtins.print"):
+            with self.assertRaises(fluxo.PreparacaoBuscaError) as contexto:
+                fluxo._buscar_e_extrair("Pessoa Fictícia", egresso=EGRESSO, aba_busca={"id": "A"},
+                                        verificacao_anterior=None, filtrar=True, instituicao="FURB",
+                                        tentadas=["FURB"])
+        mensagem = str(contexto.exception)
+        self.assertIn("Etapa: aplicar o filtro de formação", mensagem)
+        self.assertIn("Controle do filtro de formação indisponível", mensagem)
+        self.assertNotIn("Pessoa Fictícia", mensagem)
+
+
+class TestRepertorioDeInstituicoes(unittest.TestCase):
+    """Registra como a instituição aparece quando a pessoa só é achada sem filtro."""
+
+    def formacao(self, instituicao, sigla=None, tipo="Mestrado"):
+        return {"tipo_formacao": tipo, "curso": "Mestrado em Desenvolvimento Regional",
+                "instituicao": instituicao, "sigla_instituicao": sigla}
+
+    def executar(self, selecionar, tentadas):
+        saidas = []
+        with patch.object(fluxo, "preencher_nome_busca"), \
+             patch.object(fluxo, "definir_filtro_formacao"), \
+             patch.object(fluxo, "conferir_filtro_formacao"), \
+             patch.object(fluxo, "acionar_busca"), \
+             patch.object(fluxo, "aguardar_resultados", return_value={"resultados": [{"x": 1}]}), \
+             patch.object(fluxo, "selecionar_com_paginacao", side_effect=selecionar), \
+             patch.object(fluxo, "validar_populacao", return_value={}), \
+             patch.object(fluxo, "validar_formacao_automatica", return_value={"divergencia_ano_fila": False}), \
+             patch("builtins.print", side_effect=lambda *a, **k: saidas.append(" ".join(map(str, a)))):
+            try:
+                resultado = fluxo._buscar_e_extrair(
+                    "Pessoa Fictícia", egresso=EGRESSO, aba_busca={"id": "A"}, verificacao_anterior=None,
+                    filtrar=True, instituicao=None, tentadas=tentadas)
+                erro = None
+            except Exception as falha:
+                resultado, erro = None, falha
+        return resultado, erro, "\n".join(saidas)
+
+    def achado(self, formacoes):
+        curriculo = {"formacao": formacoes, "verificacao_selecao": {"estado": "unico"}}
+        leitura = {"_curriculo_verificado": curriculo,
+                   "selecao_automatica": {"motivo": "m", "criterios": {}}}
+        return lambda *a, **k: (leitura, {"nome": "Pessoa Fictícia"})
+
+    def test_variacao_nova_fica_registrada_no_pacote_e_no_terminal(self):
+        resultado, erro, saida = self.executar(
+            self.achado([self.formacao("Univ. Reg. de Blumenau", "FURB")]), [V1, V2, None])
+        self.assertIsNone(erro)
+        filtro = resultado["verificacao_selecao"]["filtro_formacao"]
+        self.assertTrue(filtro["variacao_fora_do_filtro"])
+        self.assertEqual(filtro["instituicao_no_curriculo"],
+                         [{"instituicao": "Univ. Reg. de Blumenau", "sigla": "FURB"}])
+        self.assertIn("Univ. Reg. de Blumenau", saida)
+
+    def test_instituicao_ja_coberta_pelo_filtro_pede_investigacao(self):
+        resultado, erro, saida = self.executar(
+            self.achado([self.formacao("Fundação Universidade Regional de Blumenau")]), [V1, V2, None])
+        filtro = resultado["verificacao_selecao"]["filtro_formacao"]
+        self.assertFalse(filtro["variacao_fora_do_filtro"])
+        self.assertIn("investigar", saida)
+
+    def test_so_o_nivel_da_fila_conta_e_nao_repete_instituicao(self):
+        resultado, _, _ = self.executar(self.achado([
+            self.formacao("Outra Instituição", tipo="Doutorado"),
+            self.formacao("Instituição A"), self.formacao("Instituição A")]), [V1, None])
+        registros = resultado["verificacao_selecao"]["filtro_formacao"]["instituicao_no_curriculo"]
+        self.assertEqual([r["instituicao"] for r in registros], ["Instituição A"])
+
+    def test_busca_sem_filtro_unica_nao_registra_repertorio(self):
+        resultado, _, _ = self.executar(self.achado([self.formacao("Instituição A")]), [None])
+        self.assertNotIn("instituicao_no_curriculo", resultado["verificacao_selecao"]["filtro_formacao"])
+
+    def test_sem_formacao_sem_filtro_lista_instituicoes_nao_reconhecidas(self):
+        relatorio = {"estado": "sem_formacao", "candidatos": [
+            {"dados": {"formacao": [self.formacao("Univ. Reg. de Blumenau"),
+                                    self.formacao("Fundação Universidade Regional de Blumenau")]}}]}
+        def selecionar(*a, **k):
+            raise SelecaoPendenteError(relatorio)
+        _, erro, saida = self.executar(selecionar, [V1, V2, None])
+        self.assertIsInstance(erro, SelecaoPendenteError)
+        filtro = erro.verificacao_selecao["filtro_formacao"]
+        self.assertEqual([x["instituicao"] for x in filtro["instituicoes_nao_reconhecidas"]],
+                         ["Univ. Reg. de Blumenau"])
+        self.assertIn("Univ. Reg. de Blumenau", saida)

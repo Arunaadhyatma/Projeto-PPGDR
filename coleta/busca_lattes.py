@@ -298,7 +298,14 @@ def definir_filtro_formacao(aba: dict, instituicao: str | None, *, tentativas: i
        .replace("__FILTRO_JSON__", json.dumps(FILTRO_FORMACAO, ensure_ascii=True))
 
     for tentativa in range(tentativas):
-        resultado = executar_script_busca(aba, script)
+        try:
+            resultado = executar_script_busca(aba, script)
+        except RuntimeError as erro:
+            # Formulário recém-aberto: os controles do filtro podem ainda não ter sido montados.
+            if "Controle do filtro de formação indisponível" in str(erro) and tentativa < tentativas - 1:
+                time.sleep(0.5)
+                continue
+            raise
 
         if isinstance(resultado, dict) and resultado.get("modal_fechado") is True:
             time.sleep(0.3)
@@ -606,6 +613,10 @@ def localizar_resultados_busca() -> dict:
 
     return encontradas[0]
 
+class ResultadosMudaramError(RuntimeError):
+    """A página diferia da leitura confirmada; nenhum resultado foi acionado."""
+
+
 def abrir_detalhes_candidato(
     leitura: dict,
     escolhido: dict,
@@ -789,7 +800,13 @@ def abrir_detalhes_candidato(
         json.dumps(selecionado, ensure_ascii=True),
     )
 
-    resultado = executar_script_busca(leitura["aba"], script)
+    try:
+        resultado = executar_script_busca(leitura["aba"], script)
+    except RuntimeError as erro:
+        # Nada foi clicado: a página diferia da leitura. Quem chama pode reler.
+        if "Os resultados mudaram" in str(erro):
+            raise ResultadosMudaramError(str(erro)) from erro
+        raise
 
     if (
         not isinstance(resultado, dict)

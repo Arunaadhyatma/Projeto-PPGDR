@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from coleta import busca_assistida as fluxo
 from coleta import coleta_lote_assistida as lotes
+from coleta.busca_lattes import ResultadosMudaramError
 from coleta.procurar_candidato import procurar_candidato
 from coleta.verificacao_candidatos import (SelecaoPendenteError, registrar_candidato,
     concluir_relatorio, conferir_verificacao)
@@ -79,6 +80,49 @@ class TestSelecaoPorCurriculo(unittest.TestCase):
         r=leitura['_curriculo_verificado']['verificacao_selecao']
         self.assertEqual(conferir_verificacao(r,id_selecionado='0000000000000002'),[])
         self.assertEqual([z['elegivel'] for z in r['candidatos']],[False,True])
+
+    def test_pagina_que_ainda_se_completava_e_relida_antes_de_abrir_o_curriculo(self):
+        cs=[candidato(1),candidato(2)]
+        dados={c['nome']:curriculo(i, nome=c['nome'], elegivel=i==2) for i,c in enumerate(cs,1)}
+        completa=deepcopy(cs); completa[0]['descricao']='Descrição fictícia completada'
+        p=pagina(cs)
+        recebidos=[]
+        def conferir(_, c):
+            recebidos.append(deepcopy(c))
+            if c['nome']==cs[0]['nome'] and len(recebidos)==1:
+                raise ResultadosMudaramError('Os resultados mudaram. Leia e confirme novamente.')
+            return deepcopy(dados[c['nome']])
+        releitura={'aba':{'id':'BUSCA'},'html':p['html'],'resultados':completa}
+        with patch('coleta.procurar_candidato.ler_resultados_busca',return_value=releitura), \
+             patch('coleta.procurar_candidato.time.sleep'):
+            leitura,escolhido=self.procurar(p,Mock(side_effect=conferir))
+        self.assertEqual(escolhido,cs[1])
+        primeiro=[c for c in recebidos if c['nome']==cs[0]['nome']]
+        self.assertEqual([c['descricao'] for c in primeiro],['','Descrição fictícia completada'])
+
+    def test_releitura_tem_limite_e_nao_segue_adiante_sem_conferir(self):
+        cs=[candidato(1),candidato(2)]
+        p=pagina(cs)
+        conferir=Mock(side_effect=ResultadosMudaramError('Os resultados mudaram. Leia e confirme novamente.'))
+        releitura={'aba':{'id':'BUSCA'},'html':p['html'],'resultados':deepcopy(cs)}
+        with patch('coleta.procurar_candidato.ler_resultados_busca',return_value=releitura), \
+             patch('coleta.procurar_candidato.time.sleep'):
+            with self.assertRaises(ResultadosMudaramError):
+                self.procurar(p,conferir)
+        self.assertEqual(conferir.call_count,3)
+
+    def test_releitura_que_perde_o_candidato_interrompe(self):
+        from coleta.estado_pagina import EstadoColetaError
+        cs=[candidato(1),candidato(2)]
+        p=pagina(cs)
+        conferir=Mock(side_effect=ResultadosMudaramError('Os resultados mudaram. Leia e confirme novamente.'))
+        outra=pagina([candidato(8),candidato(9)])
+        releitura={'aba':{'id':'BUSCA'},'html':outra['html'],'resultados':outra['resultados']}
+        with patch('coleta.procurar_candidato.ler_resultados_busca',return_value=releitura), \
+             patch('coleta.procurar_candidato.time.sleep'):
+            with self.assertRaises(EstadoColetaError):
+                self.procurar(p,conferir)
+        self.assertEqual(conferir.call_count,1)
 
     def test_mencao_positiva_nao_oculta_outro_mestrado_omitido_no_resumo(self):
         cs=[candidato(1,descricao='Mestrado em Desenvolvimento Regional pela FURB, Brasil(2003)'),candidato(2)]
