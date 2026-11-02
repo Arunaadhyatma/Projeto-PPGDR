@@ -202,7 +202,9 @@ def procurar_candidato(leitura, nome, *, navegar, selecionar, egresso=None, conf
         registro = positivos_confirmados[0]
         escolhido = registro['candidato']
         decisao = {'estado': 'automatico',
-                   'motivo': 'Único currículo com mestrado concluído em Desenvolvimento Regional na FURB após conferir todos os resultados.',
+                   'motivo': ('Único currículo com mestrado concluído em Desenvolvimento Regional na FURB após conferir todos os resultados.'
+                              if egresso['nivel_formacao'] == 'Mestrado' else
+                              f"Único currículo com {egresso['nivel_formacao'].lower()} em Desenvolvimento Regional na FURB após conferir todos os resultados."),
                    'candidato': deepcopy(escolhido), 'criterios': {
                        'nome': nome, 'nivel_formacao': egresso['nivel_formacao'],
                        'curso': 'Desenvolvimento Regional', 'instituicao': 'FURB',
